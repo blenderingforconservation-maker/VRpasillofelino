@@ -185,15 +185,22 @@
     const ARTIFACT_STATE = {
       EXPLORACION: 0,
       PORTANDO: 1,
-      ACTIVADO: 2
+      TRANSMITIENDO: 2,
+      ACTIVADO: 3
     };
+
+    // Distancia equivalente a ~3 pasos largos frente a la escultura
+    const THREE_LONG_STEPS_METERS = 3.2;
+    const SPIRAL_ACTIVATION_DIST = 1.15;
+    const TRANSMISSION_VOICE_DELAY = 0.55;
+    const TRANSMISSION_DURATION = 2.35;
 
     let scene, camera, renderer, gltfLoader;
     let hallAnchorGroup, walkStageGroup, interiorGroup;
-    let clippingPlane, leafParticles, leafMaterial, magicWaveRing, magicWaveLight;
+    let clippingPlane, leafParticles, leafMaterial, magicWaveLight;
     let fireflies, fireflyMaterial;
 
-    // Entidades de la escultura y el giroscopio
+    // Entidades de la escultura y su espiral en el pecho
     let sculptureGroup = null;
     let sculptureLocalBox = new THREE.Box3();
     let sculptureCenterLocal = new THREE.Vector3();
@@ -201,6 +208,14 @@
     let sculptureOrbitRadius = 0.78;
     let sculptureLight = null;
 
+    let chestSpiralPos = new THREE.Vector3();
+    let chestSpiralNormal = new THREE.Vector3(0, 0, 1);
+    let chestSpiralMesh = null;
+    let chestSpiralMat = null;
+    let chestSpiralLight = null;
+    let chestSpiralGlow = 0;
+
+    // Entidades del giroscopio mágico
     let gyroGroup = null;
     let gyroAimPivot = null;
     let gyroModel = null;
@@ -210,23 +225,26 @@
     let gyroRestPosition = new THREE.Vector3();
     const gyroMaterials = [];
 
-    // Flujo de partículas de transferencia (esencia de la vida: objeto -> escultura)
-    const TRANSFER_COUNT = 340;
+    // Flujo de partículas grandes y pulsantes (posición del usuario -> espiral del pecho)
+    const TRANSFER_COUNT = 260;
     let transferPoints = null;
+    let transferMat = null;
     let transferPositions = null;
     let transferProgress = null;
     let transferSpeeds = null;
     let transferSizes = null;
+    let transferPhases = null;
     let transferOffsets = null;
     let transferTargets = null;
     let transferStreamActive = false;
     let transferStreamFade = 0;
+    let transferTotalElapsed = 0;
 
     // Cobertura permanente de partículas luminosas sobre y alrededor de la escultura (1 solo draw call)
     let magicSandPoints = null;
     let magicSandMat = null;
 
-    // Estela de partículas del objeto mágico al flotar (brillo moderado para distinguir el objeto)
+    // Estela de partículas del objeto mágico al flotar
     const TRAIL_COUNT = 380;
     let trailPoints = null;
     let trailPositions = null;
@@ -242,6 +260,8 @@
     let carryingMode = null; // 'xr' | 'camera' | null
     let carryingController = null;
     let orbitAngle = 0;
+    let transferPhaseElapsed = 0;
+    let hasTriggeredAwakenVoice = false;
     let awakeningElapsed = 0;
     let lastHapticTime = 0;
 
@@ -289,6 +309,10 @@
     const _tempVecB = new THREE.Vector3();
     const _magDir = new THREE.Vector3();
     const _camLocalPos = new THREE.Vector3();
+    const _camWorldDir = new THREE.Vector3();
+    const _camLocalDir = new THREE.Vector3();
+    const _toUserVec = new THREE.Vector3();
+    const _spiralFwdFlat = new THREE.Vector3();
     const _midCtrl = new THREE.Vector3();
     const _goldColor = new THREE.Color(0xfbbf24);
     const _goldWarm = new THREE.Color(0xfde68a);
@@ -331,12 +355,12 @@
       showToast._t = setTimeout(() => { toastBanner.style.opacity = '0'; }, duration);
     }
 
-    // Curva orgánica de latido de corazón (doble pulso "lub-dub" + pausa en reposo)
+    // Curva orgánica de latido para pulsación llamativa del objeto mágico
     function getHeartbeatPulse(timeSec, bpm = 64) {
       const period = 60 / bpm;
       const p = (timeSec % period) / period;
-      const lub = Math.exp(-Math.pow((p - 0.12) / 0.048, 2));
-      const dub = 0.72 * Math.exp(-Math.pow((p - 0.29) / 0.055, 2));
+      const lub = Math.exp(-Math.pow((p - 0.14) / 0.058, 2));
+      const dub = 0.72 * Math.exp(-Math.pow((p - 0.32) / 0.064, 2));
       return Math.min(1.0, lub + dub);
     }
 
@@ -715,8 +739,8 @@
       if (controller) triggerHaptic(controller, 0.65, 130);
 
       statusDot.className = 'w-2.5 h-2.5 rounded-full bg-yellow-300 animate-ping';
-      statusText.textContent = 'Objeto mágico tomado · Sigue su atracción hacia la escultura';
-      showToast('✨ El objeto mágico señala hacia la escultura...');
+      statusText.textContent = 'Objeto mágico tomado · Acércalo al espiral del pecho';
+      showToast('✨ El objeto mágico reacciona al espiral de la escultura...');
     }
 
     function tryGrabGyroWithController(controller) {
@@ -783,6 +807,7 @@
       return tex;
     }
 
+    // Materialización pura de hojas luminosas (sin aro geométrico central)
     function setupMagicalLeafMaterialization() {
       clippingPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
       const leafTexture = createRadiantLeafTexture();
@@ -850,14 +875,11 @@
       leafParticles.frustumCulled = false; leafParticles.visible = true;
       walkStageGroup.add(leafParticles);
 
-      const ringGeo = new THREE.RingGeometry(1.6, 2.35, 48).rotateX(-Math.PI / 2);
-      const ringMat = new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-      magicWaveRing = new THREE.Mesh(ringGeo, ringMat); magicWaveRing.visible = false; magicWaveRing.frustumCulled = false; walkStageGroup.add(magicWaveRing);
-      magicWaveLight = new THREE.PointLight(0xfde047, 0, 14); walkStageGroup.add(magicWaveLight);
+      magicWaveLight = new THREE.PointLight(0xfde047, 0, 14);
+      walkStageGroup.add(magicWaveLight);
     }
 
     function setupFireflies() {
-      // Incremento balanceado (400 luciérnagas en 1 solo draw call GPU)
       const fireflyCount = 400;
       const geo = new THREE.BufferGeometry();
       const positions = new Float32Array(fireflyCount * 3);
@@ -944,7 +966,214 @@
       walkStageGroup.add(fireflies);
     }
 
-    // Estela de polvo fino del giroscopio al flotar (brillo contenido para distinguir con nitidez el objeto y su movimiento)
+    // --- ESPIRAL REACTIVO EN EL PECHO DE LA ESCULTURA FELINA ---
+    function setupChestSpiral(sculptureObj) {
+      const sculptureMeshes = [];
+      let namedSpiralBox = null;
+
+      sculptureObj.updateMatrixWorld(true);
+      sculptureObj.traverse((child) => {
+        if (child.isMesh && child.visible) {
+          sculptureMeshes.push(child);
+          const n = (child.name || '').toLowerCase();
+          const mn = (child.material?.name || '').toLowerCase();
+          if (n.includes('espiral') || n.includes('spiral') || mn.includes('espiral') || mn.includes('spiral')) {
+            if (!namedSpiralBox) namedSpiralBox = new THREE.Box3();
+            namedSpiralBox.expandByObject(child);
+          }
+        }
+      });
+
+      const chestHeightY = sculptureLocalBox.min.y + sculptureSizeLocal.y * 0.59;
+      chestSpiralNormal.set(0.28, 0.04, 0.96).normalize();
+      chestSpiralPos.set(
+        sculptureCenterLocal.x + sculptureSizeLocal.x * 0.06,
+        chestHeightY,
+        sculptureLocalBox.max.z + 0.04
+      );
+
+      if (namedSpiralBox && !namedSpiralBox.isEmpty()) {
+        namedSpiralBox.getCenter(chestSpiralPos);
+        chestSpiralPos.addScaledVector(chestSpiralNormal, 0.04);
+      } else if (sculptureMeshes.length > 0) {
+        // Raycast desde el corredor frontal hacia el pecho para adherir el espiral exactamente a la superficie real
+        const rayOrigin = new THREE.Vector3(
+          sculptureCenterLocal.x + 0.45,
+          chestHeightY,
+          sculptureLocalBox.max.z + 1.8
+        );
+        const rayTarget = new THREE.Vector3(
+          sculptureCenterLocal.x,
+          chestHeightY,
+          sculptureCenterLocal.z
+        );
+        const rayDir = rayTarget.sub(rayOrigin).normalize();
+        const rc = new THREE.Raycaster(rayOrigin, rayDir, 0.05, 5.0);
+        const hits = rc.intersectObjects(sculptureMeshes, false);
+
+        if (hits.length > 0) {
+          const hit = hits[0];
+          chestSpiralPos.copy(hit.point);
+          if (hit.face) {
+            const worldNorm = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+            if (worldNorm.z < 0) worldNorm.negate();
+            // Suavizar la normal para que el espiral mire con claridad al pasillo frontal
+            chestSpiralNormal.copy(worldNorm).lerp(new THREE.Vector3(0.22, 0.05, 0.97).normalize(), 0.45).normalize();
+          }
+          chestSpiralPos.addScaledVector(chestSpiralNormal, 0.045);
+        }
+      }
+
+      const spiralSize = THREE.MathUtils.clamp(sculptureSizeLocal.x * 0.44, 0.34, 0.58);
+      const spiralGeo = new THREE.PlaneGeometry(spiralSize, spiralSize);
+      chestSpiralMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+        uniforms: {
+          uTime: { value: 0 },
+          uIntensity: { value: 0 },
+          uResonance: { value: 0 }
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform float uIntensity;
+          uniform float uResonance;
+          varying vec2 vUv;
+
+          void main() {
+            if (uIntensity <= 0.004) discard;
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r = length(p);
+            if (r > 0.98) discard;
+
+            float angle = atan(p.y, p.x);
+            float spin = uTime * (1.15 + uResonance * 1.45);
+            float turns = 3.2;
+            float spiralWave = sin(r * 6.28318 * turns - angle - spin);
+            float line = smoothstep(0.45, 0.96, spiralWave);
+
+            // Pulso radial que recorre los brazos de la espiral
+            float radialPulse = 0.65 + 0.35 * sin(r * 10.0 - uTime * (3.2 + uResonance * 3.8));
+            float outerMask = smoothstep(0.96, 0.25, r);
+            float coreGlow = exp(-r * r * 12.0);
+            float softHalo = exp(-r * r * 3.2) * 0.38;
+
+            float pattern = (line * radialPulse * 0.95 + coreGlow * 0.85 + softHalo) * outerMask;
+            float alpha = clamp(pattern * uIntensity, 0.0, 1.0);
+            if (alpha < 0.01) discard;
+
+            vec3 warmGold = vec3(1.0, 0.78, 0.24);
+            vec3 emeraldSpark = vec3(0.74, 0.98, 0.44);
+            vec3 hotWhite = vec3(1.0, 0.98, 0.84);
+
+            vec3 col = mix(warmGold, emeraldSpark, 0.22 + uResonance * 0.24);
+            col = mix(col, hotWhite, clamp(coreGlow * 0.75 + line * 0.28, 0.0, 1.0));
+            gl_FragColor = vec4(col * (1.15 + uIntensity * 0.55), alpha);
+          }
+        `
+      });
+
+      chestSpiralMesh = new THREE.Mesh(spiralGeo, chestSpiralMat);
+      chestSpiralMesh.position.copy(chestSpiralPos);
+      chestSpiralMesh.lookAt(chestSpiralPos.clone().add(chestSpiralNormal));
+      chestSpiralMesh.renderOrder = 4;
+      chestSpiralMesh.frustumCulled = false;
+      chestSpiralMesh.visible = false;
+      interiorGroup.add(chestSpiralMesh);
+
+      chestSpiralLight = new THREE.PointLight(0xfde047, 0, 4.2);
+      chestSpiralLight.position.copy(chestSpiralPos).addScaledVector(chestSpiralNormal, 0.16);
+      interiorGroup.add(chestSpiralLight);
+    }
+
+    function updateChestSpiralAndProximity(dt, timeSec) {
+      if (!chestSpiralMat || !chestSpiralMesh || !chestSpiralLight) return;
+
+      if (isMaterializing) {
+        chestSpiralGlow = 0;
+        chestSpiralMesh.visible = false;
+        chestSpiralLight.intensity = 0;
+        return;
+      }
+
+      const activeCam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+      activeCam.getWorldPosition(_camLocalPos);
+      interiorGroup.worldToLocal(_camLocalPos);
+
+      activeCam.getWorldDirection(_camWorldDir);
+      _invAnchorQuat.copy(hallAnchorGroup.quaternion).invert();
+      _camLocalDir.copy(_camWorldDir).applyQuaternion(_invAnchorQuat).normalize();
+
+      // Vector desde el espiral hacia el usuario
+      _toUserVec.subVectors(_camLocalPos, chestSpiralPos);
+      const userDist = _toUserVec.length();
+
+      const horizLen = Math.hypot(_toUserVec.x, _toUserVec.z) || 0.001;
+      const toUserX = _toUserVec.x / horizLen;
+      const toUserZ = _toUserVec.z / horizLen;
+
+      _spiralFwdFlat.set(chestSpiralNormal.x, 0, chestSpiralNormal.z);
+      if (_spiralFwdFlat.lengthSq() < 0.001) _spiralFwdFlat.set(0, 0, 1);
+      else _spiralFwdFlat.normalize();
+
+      // Comprobación "de frente" al pecho de la escultura (usuario frente al espiral y mirando hacia ella)
+      const facingDot = toUserX * _spiralFwdFlat.x + toUserZ * _spiralFwdFlat.z;
+      const lookDot = _camLocalDir.x * (-toUserX) + _camLocalDir.z * (-toUserZ);
+      const isInFront = facingDot > 0.12 && lookDot > 0.20;
+
+      // 3 pasos largos (~3.2 m): encendido suave entre 3.5 m y 2.7 m
+      const stepProximity = THREE.MathUtils.clamp((THREE_LONG_STEPS_METERS + 0.35 - userDist) / 0.85, 0.0, 1.0);
+      const frontProximity = isInFront ? stepProximity : 0.0;
+
+      let targetGlow = 0.0;
+      let targetResonance = 0.0;
+
+      if (artifactState === ARTIFACT_STATE.EXPLORACION) {
+        targetGlow = frontProximity * 0.85;
+        targetResonance = frontProximity * 0.35;
+      } else if (artifactState === ARTIFACT_STATE.PORTANDO && gyroGroup) {
+        const objDistToSpiral = gyroGroup.position.distanceTo(chestSpiralPos);
+        const objNearSpiral = THREE.MathUtils.clamp((THREE_LONG_STEPS_METERS + 0.4 - objDistToSpiral) / 2.2, 0.0, 1.0);
+        targetGlow = Math.max(frontProximity * 0.90, objNearSpiral * 1.15);
+        targetResonance = Math.max(frontProximity * 0.5, objNearSpiral);
+      } else if (artifactState === ARTIFACT_STATE.TRANSMITIENDO) {
+        targetGlow = 1.45;
+        targetResonance = 1.0;
+      } else if (artifactState === ARTIFACT_STATE.ACTIVADO) {
+        const isSpeaking = Boolean(
+          (narrationTracks.awaken.audio && narrationTracks.awaken.audio.isPlaying) ||
+          ('speechSynthesis' in window && window.speechSynthesis.speaking)
+        );
+        targetGlow = isSpeaking ? 0.92 : 0.42;
+        targetResonance = isSpeaking ? 0.72 : 0.25;
+      }
+
+      chestSpiralGlow = THREE.MathUtils.lerp(chestSpiralGlow, targetGlow, Math.min(1, dt * 4.2));
+      const pulse = 0.86 + 0.14 * Math.sin(timeSec * (2.8 + targetResonance * 3.0));
+      const finalIntensity = chestSpiralGlow * pulse;
+
+      chestSpiralMat.uniforms.uTime.value = timeSec;
+      chestSpiralMat.uniforms.uIntensity.value = finalIntensity;
+      chestSpiralMat.uniforms.uResonance.value = THREE.MathUtils.lerp(
+        chestSpiralMat.uniforms.uResonance.value,
+        targetResonance,
+        Math.min(1, dt * 4.0)
+      );
+      chestSpiralMesh.visible = finalIntensity > 0.008;
+      chestSpiralLight.intensity = finalIntensity * 1.35;
+    }
+
+    // Estela de polvo fino del giroscopio al flotar
     function setupGyroTrailParticles() {
       const geo = new THREE.BufferGeometry();
       trailPositions = new Float32Array(TRAIL_COUNT * 3);
@@ -1058,139 +1287,160 @@
       }
     }
 
-    // --- FLUJO DE TRANSFERENCIA DE ESENCIA DE VIDA (GIROSCOPIO -> ESCULTURA) ---
+    // --- FLUJO DE PARTÍCULAS MÁS GRANDES Y PULSANTES (POSICIÓN DEL USUARIO -> ESPIRAL DEL PECHO) ---
     function setupTransferStreamParticles() {
       const geo = new THREE.BufferGeometry();
       transferPositions = new Float32Array(TRANSFER_COUNT * 3);
       transferProgress = new Float32Array(TRANSFER_COUNT);
       transferSpeeds = new Float32Array(TRANSFER_COUNT);
       transferSizes = new Float32Array(TRANSFER_COUNT);
+      transferPhases = new Float32Array(TRANSFER_COUNT);
       transferOffsets = new Float32Array(TRANSFER_COUNT * 3);
       transferTargets = new Float32Array(TRANSFER_COUNT * 3);
 
       for (let i = 0; i < TRANSFER_COUNT; i++) {
         transferProgress[i] = Math.random();
-        transferSpeeds[i] = 0.55 + Math.random() * 0.68;
-        transferSizes[i] = 7.5 + Math.random() * 10.5;
+        transferSpeeds[i] = 0.80 + Math.random() * 0.72;
+        transferSizes[i] = 14.5 + Math.random() * 14.0;
+        transferPhases[i] = Math.random() * Math.PI * 2;
         const angle = Math.random() * Math.PI * 2;
-        const rad = 0.22 + Math.random() * 0.45;
+        const rad = 0.14 + Math.random() * 0.32;
         transferOffsets[i * 3] = Math.cos(angle) * rad;
-        transferOffsets[i * 3 + 1] = 0.18 + Math.random() * 0.55;
+        transferOffsets[i * 3 + 1] = 0.08 + Math.random() * 0.34;
         transferOffsets[i * 3 + 2] = Math.sin(angle) * rad;
       }
 
       geo.setAttribute('position', new THREE.BufferAttribute(transferPositions, 3));
       geo.setAttribute('aProg', new THREE.BufferAttribute(transferProgress, 1));
       geo.setAttribute('aSize', new THREE.BufferAttribute(transferSizes, 1));
+      geo.setAttribute('aPhase', new THREE.BufferAttribute(transferPhases, 1));
 
-      const mat = new THREE.ShaderMaterial({
+      transferMat = new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         toneMapped: false,
         uniforms: {
+          uTime: { value: 0 },
           uFade: { value: 0 },
           uPixelRatio: { value: renderer.getPixelRatio() }
         },
         vertexShader: `
           attribute float aProg;
           attribute float aSize;
+          attribute float aPhase;
+          uniform float uTime;
           uniform float uFade;
           uniform float uPixelRatio;
           varying float vAlpha;
           varying float vProg;
+          varying float vPulse;
           void main() {
             vProg = aProg;
-            float edge = smoothstep(0.0, 0.15, aProg) * (1.0 - smoothstep(0.84, 1.0, aProg));
-            vAlpha = edge * uFade;
+            float pulse = 0.60 + 0.40 * sin(uTime * 8.5 + aPhase * 3.0);
+            vPulse = pulse;
+            float edge = smoothstep(0.0, 0.14, aProg) * (1.0 - smoothstep(0.86, 1.0, aProg));
+            vAlpha = edge * uFade * (0.72 + 0.28 * pulse);
             vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
             gl_Position = projectionMatrix * mvPosition;
-            float s = aSize * (0.65 + 0.55 * sin(aProg * 3.14159));
-            gl_PointSize = clamp((s * uPixelRatio) / max(-mvPosition.z, 0.45), 1.5, 21.0) * step(0.01, vAlpha);
+            float s = aSize * (0.72 + 0.52 * pulse) * (0.75 + 0.45 * sin(aProg * 3.14159));
+            gl_PointSize = clamp((s * uPixelRatio) / max(-mvPosition.z, 0.42), 3.0, 38.0) * step(0.01, vAlpha);
           }
         `,
         fragmentShader: `
           varying float vAlpha;
           varying float vProg;
+          varying float vPulse;
           void main() {
             if (vAlpha < 0.01) discard;
             vec2 p = (gl_PointCoord - vec2(0.5)) * 2.0;
             float d = length(p);
-            float core = exp(-d * d * 7.2);
-            float star = max(0.0, 1.0 - abs(p.x * p.y) * 18.0) * exp(-d * d * 3.0);
-            float a = (core * 0.90 + star * 0.42) * vAlpha;
+            float halo = exp(-d * d * 3.2);
+            float core = exp(-d * d * 8.5);
+            float star = max(0.0, 1.0 - abs(p.x * p.y) * 16.0) * exp(-d * d * 3.0);
+            float a = (halo * 0.40 + core * 0.92 + star * 0.48) * vAlpha;
             if (a < 0.01) discard;
-            vec3 goldEssence = mix(vec3(1.0, 0.80, 0.22), vec3(0.86, 1.0, 0.60), vProg * 0.45);
-            vec3 col = mix(goldEssence, vec3(1.0, 0.99, 0.88), core * 0.72);
-            gl_FragColor = vec4(col * 1.40, a);
+            vec3 goldEssence = mix(vec3(1.0, 0.80, 0.22), vec3(0.82, 1.0, 0.56), vProg * 0.42);
+            vec3 col = mix(goldEssence, vec3(1.0, 0.99, 0.90), core * 0.78);
+            gl_FragColor = vec4(col * (1.35 + vPulse * 0.45), a);
           }
         `
       });
 
-      transferPoints = new THREE.Points(geo, mat);
+      transferPoints = new THREE.Points(geo, transferMat);
       transferPoints.frustumCulled = false;
       transferPoints.visible = false;
-      transferPoints.renderOrder = 4;
+      transferPoints.renderOrder = 5;
       interiorGroup.add(transferPoints);
     }
 
-    function initTransferTargets() {
+    function initTransferTargetsToSpiral() {
       for (let i = 0; i < TRANSFER_COUNT; i++) {
-        transferTargets[i * 3] = sculptureCenterLocal.x + (Math.random() - 0.5) * sculptureSizeLocal.x * 0.58;
-        transferTargets[i * 3 + 1] = sculptureLocalBox.min.y + 0.14 + Math.random() * Math.max(0.4, sculptureSizeLocal.y * 0.84);
-        transferTargets[i * 3 + 2] = sculptureCenterLocal.z + (Math.random() - 0.5) * sculptureSizeLocal.z * 0.58;
-        transferProgress[i] = Math.random();
+        // Convergen directamente hacia el espiral del pecho con una leve dispersión circular
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * 0.11;
+        transferTargets[i * 3] = chestSpiralPos.x + Math.cos(a) * r;
+        transferTargets[i * 3 + 1] = chestSpiralPos.y + Math.sin(a) * r;
+        transferTargets[i * 3 + 2] = chestSpiralPos.z + (Math.random() - 0.5) * 0.06;
+        // Arranque escalonado desde el origen (posición del usuario)
+        transferProgress[i] = -Math.random() * 0.55;
       }
       transferStreamActive = true;
       transferStreamFade = 0;
+      transferTotalElapsed = 0;
       if (transferPoints) transferPoints.visible = true;
     }
 
     function updateTransferStream(dt, timeSec, originPos) {
-      if (!transferStreamActive || !transferPoints) return;
+      if (!transferStreamActive || !transferPoints || !transferMat) return;
+
+      transferTotalElapsed += dt;
 
       let targetFade = 0;
-      if (awakeningElapsed < 0.45) {
-        targetFade = awakeningElapsed / 0.45;
-      } else if (awakeningElapsed < 4.2) {
+      if (transferTotalElapsed < 0.28) {
+        targetFade = transferTotalElapsed / 0.28;
+      } else if (transferTotalElapsed < TRANSMISSION_DURATION + 0.35) {
         targetFade = 1.0;
-      } else if (awakeningElapsed < 5.6) {
-        targetFade = 1.0 - (awakeningElapsed - 4.2) / 1.4;
+      } else if (transferTotalElapsed < TRANSMISSION_DURATION + 1.55) {
+        targetFade = 1.0 - (transferTotalElapsed - (TRANSMISSION_DURATION + 0.35)) / 1.2;
       } else {
-        targetFade = 0;
         transferStreamActive = false;
         transferPoints.visible = false;
         return;
       }
 
       transferStreamFade = THREE.MathUtils.clamp(targetFade, 0, 1);
-      transferPoints.material.uniforms.uFade.value = transferStreamFade;
+      transferMat.uniforms.uTime.value = timeSec;
+      transferMat.uniforms.uFade.value = transferStreamFade;
 
       for (let i = 0; i < TRANSFER_COUNT; i++) {
         let t = transferProgress[i] + dt * transferSpeeds[i];
         if (t >= 1.0) {
           t -= 1.0;
-          transferTargets[i * 3] = sculptureCenterLocal.x + (Math.random() - 0.5) * sculptureSizeLocal.x * 0.58;
-          transferTargets[i * 3 + 1] = sculptureLocalBox.min.y + 0.14 + Math.random() * Math.max(0.4, sculptureSizeLocal.y * 0.84);
-          transferTargets[i * 3 + 2] = sculptureCenterLocal.z + (Math.random() - 0.5) * sculptureSizeLocal.z * 0.58;
+          const a = Math.random() * Math.PI * 2;
+          const r = Math.random() * 0.10;
+          transferTargets[i * 3] = chestSpiralPos.x + Math.cos(a) * r;
+          transferTargets[i * 3 + 1] = chestSpiralPos.y + Math.sin(a) * r;
+          transferTargets[i * 3 + 2] = chestSpiralPos.z + (Math.random() - 0.5) * 0.05;
         }
         transferProgress[i] = t;
 
+        const clampedT = Math.max(0, t);
         const tx = transferTargets[i * 3];
         const ty = transferTargets[i * 3 + 1];
         const tz = transferTargets[i * 3 + 2];
 
-        const swirl = timeSec * 2.2 + i * 0.37;
+        const swirl = timeSec * 2.8 + transferPhases[i];
         _midCtrl.set(
-          (originPos.x + tx) * 0.5 + transferOffsets[i * 3] * Math.cos(swirl * 0.35),
+          (originPos.x + tx) * 0.5 + transferOffsets[i * 3] * Math.cos(swirl * 0.45),
           (originPos.y + ty) * 0.5 + transferOffsets[i * 3 + 1],
-          (originPos.z + tz) * 0.5 + transferOffsets[i * 3 + 2] * Math.sin(swirl * 0.35)
+          (originPos.z + tz) * 0.5 + transferOffsets[i * 3 + 2] * Math.sin(swirl * 0.45)
         );
 
-        const inv = 1.0 - t;
+        const inv = 1.0 - clampedT;
         const b0 = inv * inv;
-        const b1 = 2.0 * inv * t;
-        const b2 = t * t;
+        const b1 = 2.0 * inv * clampedT;
+        const b2 = clampedT * clampedT;
 
         transferPositions[i * 3] = b0 * originPos.x + b1 * _midCtrl.x + b2 * tx;
         transferPositions[i * 3 + 1] = b0 * originPos.y + b1 * _midCtrl.y + b2 * ty;
@@ -1203,7 +1453,6 @@
 
     // --- PARTÍCULAS LUMINOSAS CUBRIENDO Y RODEANDO LA ESCULTURA (ARENA MÁGICA PERMANENTE, 1 DRAW CALL) ---
     function setupMagicSandParticles(sculptureObj, centerLocal, radiusXZ, minY, height) {
-      // Muestrear puntos reales sobre la superficie de la escultura para envolver su silueta con fidelidad
       const surfacePool = [];
       const tempV = new THREE.Vector3();
       sculptureObj.traverse((child) => {
@@ -1218,14 +1467,14 @@
         }
       });
 
-      const surfaceCount = 580; // Cubren de cerca la forma de la escultura
-      const haloCount = 340;    // Flotan alrededor como arena mágica suspendida
+      const surfaceCount = 580;
+      const haloCount = 340;
       const totalCount = surfaceCount + haloCount;
 
       const geo = new THREE.BufferGeometry();
       const positions = new Float32Array(totalCount * 3);
       const seeds = new Float32Array(totalCount * 4);
-      const layers = new Float32Array(totalCount); // 0 = manto sobre escultura, 1 = arena mágica alrededor
+      const layers = new Float32Array(totalCount);
       const colors = new Float32Array(totalCount * 3);
 
       const sandPalette = [
@@ -1254,8 +1503,8 @@
 
           seeds[i * 4] = Math.random() * Math.PI * 2;
           seeds[i * 4 + 1] = 0.45 + Math.random() * 0.65;
-          seeds[i * 4 + 2] = 5.5 + Math.random() * 7.5;   // grano fino y nítido
-          seeds[i * 4 + 3] = 0.025 + Math.random() * 0.055; // vaivén corto pegado a la escultura
+          seeds[i * 4 + 2] = 5.5 + Math.random() * 7.5;
+          seeds[i * 4 + 3] = 0.025 + Math.random() * 0.055;
         } else {
           const angle = Math.random() * Math.PI * 2;
           const r = 0.26 + Math.random() * (radiusXZ + 0.55);
@@ -1314,13 +1563,11 @@
 
             float heightFade = 1.0;
             if (aLayer < 0.5) {
-              // Manto luminoso pegado a la escultura: flotación delicada y respiración orgánica
               float t = uTime * (0.9 + speed * 0.55) + phase;
               pos.x += cos(t) * drift;
               pos.y += sin(t * 1.15 + phase) * (drift * 1.35) + 0.02 * sin(uTime * 0.7 + phase);
               pos.z += sin(t * 0.92 + phase * 1.3) * drift;
             } else {
-              // Arena mágica flotando alrededor de la escultura
               float localY = mod((pos.y - uMinY) + uTime * speed * 0.30, uSpanY);
               pos.y = uMinY + localY + sin(uTime * 1.1 + phase * 2.0) * 0.055;
               float swirl = uTime * 0.40 + phase + localY * 0.52;
@@ -1373,7 +1620,6 @@
       ['map', 'normalMap', 'roughnessMap', 'metalnessMap'].forEach((mapKey) => { if (mat[mapKey]) mat[mapKey].anisotropy = maxAnisotropy; });
     }
 
-    // Raycast auxiliar sobre la superficie superior real del suelo del pasillo
     function sampleFloorSurfaceY(meshes, x, z, fallbackY = 0) {
       if (!meshes || meshes.length === 0) return fallbackY;
       const rc = new THREE.Raycaster(new THREE.Vector3(x, 3.2, z), new THREE.Vector3(0, -1, 0), 0, 8.0);
@@ -1384,7 +1630,6 @@
       return fallbackY;
     }
 
-    // Raycast auxiliar hacia el muro izquierdo o derecho interior
     function sampleSideWallInnerX(meshes, z, dirX, fallbackX) {
       if (!meshes || meshes.length === 0) return fallbackX;
       const rc = new THREE.Raycaster(new THREE.Vector3(0, 1.05, z), new THREE.Vector3(dirX, 0, 0), 0.1, 6.0);
@@ -1466,7 +1711,6 @@
         corridor.position.set(-refCenter.x, -initialFloorRefY, -entranceZ);
         corridor.updateMatrixWorld(true);
 
-        // Afinar la superficie exacta del suelo caminable mediante raycast descendente
         const floorTargets = pisoMeshes.length > 0 ? pisoMeshes : allCorridorMeshes;
         const floorSamples = [
           sampleFloorSurfaceY(floorTargets, 0, -(totalCorridorLength * 0.25), null),
@@ -1481,7 +1725,6 @@
           corridor.updateMatrixWorld(true);
         }
 
-        // Localizar referencia de la reja del fondo para colocar el objeto mágico DELANTE (de este lado)
         const rejaBox = new THREE.Box3();
         let hasReja = false;
         corridor.traverse((node) => {
@@ -1495,7 +1738,7 @@
           }
         });
 
-        // 2. ESCULTURA FELINA (Sobre el suelo del pasillo, sin cortar manos ni patas)
+        // 2. ESCULTURA FELINA
         const sculpture = gltfSculpture.scene;
         sculptureGroup = sculpture;
         sculpture.scale.setScalar(2.6);
@@ -1555,7 +1798,6 @@
         sculptureLocalBox.getSize(sculptureSizeLocal);
         sculptureOrbitRadius = Math.max(0.72, Math.max(sculptureSizeLocal.x, sculptureSizeLocal.z) * 0.50 + 0.30);
 
-        // Anclar Audio 3 (audio_escultura.mp3 posicional 3D) directamente en el centro de la escultura
         if (narrationTracks.awaken.audio) {
           const audioAnchor = new THREE.Object3D();
           audioAnchor.position.copy(sculptureCenterLocal);
@@ -1566,7 +1808,7 @@
         sculptureLight = new THREE.PointLight(0xfef3c7, 2.3, 14);
         sculptureLight.position.set(lateralOffset + 0.65, sculptureLocalBox.max.y + 0.35, sculptureZ + 1.35);
 
-        // 3. GIROSCOPIO DORADO (40 cm, DE ESTE LADO DEL PASILLO, delante de la reja del fondo)
+        // 3. GIROSCOPIO DORADO
         const sharedHaloTexture = createGoldenHaloTexture();
         gyroGroup = new THREE.Group();
         gyroAimPivot = new THREE.Group();
@@ -1589,12 +1831,12 @@
           map: sharedHaloTexture,
           color: 0xfde68a,
           transparent: true,
-          opacity: 0.18,
+          opacity: 0.22,
           blending: THREE.AdditiveBlending,
           depthWrite: false
         });
         gyroHaloSprite = new THREE.Sprite(haloMat);
-        gyroHaloSprite.scale.setScalar(0.50);
+        gyroHaloSprite.scale.setScalar(0.54);
         gyroHaloSprite.renderOrder = 3;
         gyroGroup.add(gyroHaloSprite);
 
@@ -1603,7 +1845,7 @@
         gyroHitSphere = new THREE.Mesh(hitGeo, hitMat);
         gyroGroup.add(gyroHitSphere);
 
-        gyroLight = new THREE.PointLight(0xfbbf24, 0.85, 4.8);
+        gyroLight = new THREE.PointLight(0xfbbf24, 0.95, 5.2);
         gyroGroup.add(gyroLight);
 
         const seenGyroMats = new Set();
@@ -1614,14 +1856,13 @@
               if (!seenGyroMats.has(mat) && 'emissive' in mat) {
                 seenGyroMats.add(mat);
                 mat.emissive.copy(_goldColor);
-                mat.emissiveIntensity = 0.16;
+                mat.emissiveIntensity = 0.20;
                 gyroMaterials.push(mat);
               }
             });
           }
         });
 
-        // Colocar el objeto mágico de este lado del pasillo (frente a la reja, lado derecho, visible y accesible)
         const backLimitZ = hasReja ? rejaBox.min.z : -totalCorridorLength;
         const gyroZ = THREE.MathUtils.clamp(
           backLimitZ + 1.25,
@@ -1639,18 +1880,20 @@
         gyroGroup.position.copy(gyroRestPosition);
 
         interiorGroup.add(corridor, sculpture, sculptureLight, gyroGroup);
+
+        // Configurar el espiral en el pecho y la arena mágica de la escultura
+        setupChestSpiral(sculpture);
         setupMagicSandParticles(sculpture, sculptureCenterLocal, sculptureOrbitRadius, sculptureLocalBox.min.y, sculptureSizeLocal.y);
 
         const combinedBox = new THREE.Box3().setFromObject(interiorGroup);
         maxRevealHeight = Math.max(10.5, combinedBox.max.y + 0.6);
         leafMaterial.uniforms.uMaxHeight.value = maxRevealHeight;
-        magicWaveRing.position.set(0, 0.1, sculptureZ * 0.65);
 
         const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
         const processedMaterials = new Set();
         interiorGroup.traverse((node) => {
           node.frustumCulled = false;
-          if (node.isMesh && node.material && node !== gyroHitSphere) {
+          if (node.isMesh && node.material && node !== gyroHitSphere && node !== chestSpiralMesh) {
             const mats = Array.isArray(node.material) ? node.material : [node.material];
             mats.forEach((mat) => {
               if (!processedMaterials.has(mat)) {
@@ -1678,7 +1921,6 @@
       }
     }
 
-    // Dispara intro.mp3 cuando el usuario llega aproximadamente a medio pasillo
     function checkMidCorridorIntroTrigger() {
       if (hasTriggeredMidCorridor || isMaterializing) return;
 
@@ -1697,30 +1939,85 @@
       }
     }
 
-    function activateSculptureAwakening() {
-      artifactState = ARTIFACT_STATE.ACTIVADO;
-      awakeningElapsed = 0;
-
-      orbitAngle = Math.atan2(
-        gyroGroup.position.z - sculptureCenterLocal.z,
-        gyroGroup.position.x - sculptureCenterLocal.x
-      );
+    // Fase 1 de activación: transmitir partículas grandes y pulsantes desde la posición del usuario al espiral
+    function startSculptureTransmission() {
+      artifactState = ARTIFACT_STATE.TRANSMITIENDO;
+      transferPhaseElapsed = 0;
+      hasTriggeredAwakenVoice = false;
 
       if (carryingController) {
-        triggerHaptic(carryingController, 0.9, 260);
+        triggerHaptic(carryingController, 0.85, 220);
       }
-      carryingMode = null;
-      carryingController = null;
 
-      initTransferTargets();
+      initTransferTargetsToSpiral();
+
+      statusDot.className = 'w-2.5 h-2.5 rounded-full bg-yellow-300 animate-ping';
+      statusText.textContent = 'Transmitiendo esencia hacia el espiral...';
+      showToast('✨ El artefacto transmite energía al espiral de la escultura', 3200);
+    }
+
+    // Dispara la voz al recibir las partículas en el espiral
+    function triggerSculptureVoice() {
+      hasTriggeredAwakenVoice = true;
+      awakeningElapsed = 0;
       if (magicSandPoints) magicSandPoints.visible = true;
 
       playAwakeningChord();
       playNarrativeTrack('awaken');
 
       statusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-300 shadow-[0_0_12px_#fcd34d]';
-      statusText.textContent = 'Esencia transferida · Escuchando a la escultura';
-      showToast('✨ La esencia de la vida despierta la escultura', 4800);
+      statusText.textContent = 'Esencia recibida · Escuchando a la escultura';
+      showToast('✨ La escultura despierta y comienza a hablar', 4600);
+    }
+
+    // Fase 2 de activación: el objeto comienza a orbitar la escultura brillando sutilmente
+    function enterSculptureOrbit() {
+      artifactState = ARTIFACT_STATE.ACTIVADO;
+
+      const orbitCenterX = sculptureCenterLocal.x + 0.18;
+      orbitAngle = Math.atan2(
+        gyroGroup.position.z - sculptureCenterLocal.z,
+        gyroGroup.position.x - orbitCenterX
+      );
+
+      carryingMode = null;
+      carryingController = null;
+    }
+
+    function computeUserHoldLocalPosition(outVec) {
+      if (carryingMode === 'xr' && carryingController) {
+        carryingController.getWorldPosition(outVec);
+        _tempMatrix.identity().extractRotation(carryingController.matrixWorld);
+        _tempVecB.set(0, 0.05, -0.22).applyMatrix4(_tempMatrix);
+        outVec.add(_tempVecB);
+      } else {
+        const activeCam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+        outVec.set(0.20, -0.18, -0.72).applyMatrix4(activeCam.matrixWorld);
+      }
+      interiorGroup.worldToLocal(outVec);
+      return outVec;
+    }
+
+    function updateMagicSand(dt, timeSec) {
+      if (!hasTriggeredAwakenVoice || !magicSandMat || !magicSandPoints) return;
+
+      awakeningElapsed += dt;
+      const isSpeaking = Boolean(
+        (narrationTracks.awaken.audio && narrationTracks.awaken.audio.isPlaying) ||
+        ('speechSynthesis' in window && window.speechSynthesis.speaking)
+      );
+      const sandRamp = THREE.MathUtils.smoothstep(awakeningElapsed, 0.15, 1.9);
+      const gentleWave = 0.5 + 0.5 * Math.sin(timeSec * 1.8);
+      const targetSpeakingBoost = isSpeaking ? 1.0 : 0.0;
+
+      magicSandMat.uniforms.uSpeakingBoost.value = THREE.MathUtils.lerp(
+        magicSandMat.uniforms.uSpeakingBoost.value,
+        targetSpeakingBoost,
+        Math.min(1, dt * 2.2)
+      );
+      magicSandMat.uniforms.uTime.value = timeSec;
+      magicSandMat.uniforms.uIntensity.value = sandRamp * (0.90 + gentleWave * 0.10 + magicSandMat.uniforms.uSpeakingBoost.value * 0.08);
+      magicSandPoints.visible = sandRamp > 0.005;
     }
 
     function updateArtifactAndAwakening(dt, timeSec) {
@@ -1735,151 +2032,171 @@
       }
 
       if (artifactState === ARTIFACT_STATE.EXPLORACION) {
+        // Flotación sutil arriba y abajo + pulso luminoso perceptible para llamar la atención del usuario
+        const bobOffset = Math.sin(timeSec * 1.75) * 0.11;
         gyroGroup.position.set(
           gyroRestPosition.x,
-          gyroRestPosition.y + Math.sin(timeSec * 1.9) * 0.06,
+          gyroRestPosition.y + bobOffset,
           gyroRestPosition.z
         );
         gyroAimPivot.quaternion.identity();
-        gyroModel.rotation.y += dt * 0.95;
-        gyroModel.rotation.x = Math.sin(timeSec * 1.2) * 0.18;
+        gyroModel.rotation.y += dt * 1.05;
+        gyroModel.rotation.x = Math.sin(timeSec * 1.35) * 0.16;
 
-        const pulse = 0.5 + 0.5 * Math.sin(timeSec * 2.4);
-        gyroLight.intensity = 0.78 + pulse * 0.44;
-        gyroLight.distance = 4.8;
+        const breath = 0.5 + 0.5 * Math.sin(timeSec * 2.6);
+        const beat = getHeartbeatPulse(timeSec, 56);
+        const spiralEcho = chestSpiralGlow * 0.25;
+        const pulse = Math.min(1.0, breath * 0.45 + beat * 0.55 + spiralEcho);
+
+        gyroLight.intensity = 0.70 + pulse * 1.45;
+        gyroLight.distance = 5.0 + pulse * 2.2;
         if (gyroHaloSprite) {
-          gyroHaloSprite.material.opacity = 0.16 + pulse * 0.10;
-          gyroHaloSprite.scale.setScalar(0.48 + pulse * 0.07);
+          gyroHaloSprite.material.opacity = 0.15 + pulse * 0.28;
+          gyroHaloSprite.scale.setScalar(0.48 + pulse * 0.20);
         }
         for (const mat of gyroMaterials) {
-          mat.emissive.copy(_goldColor);
-          mat.emissiveIntensity = 0.15 + pulse * 0.12;
+          mat.emissive.copy(_goldColor).lerp(_goldPulse, pulse * 0.55);
+          mat.emissiveIntensity = 0.18 + pulse * 0.48;
         }
-        updateGyroTrail(dt, timeSec, gyroGroup.position, 0.036);
+        updateGyroTrail(dt, timeSec, gyroGroup.position, 0.032);
         return;
       }
 
       if (artifactState === ARTIFACT_STATE.PORTANDO) {
-        if (carryingMode === 'xr' && carryingController) {
-          carryingController.getWorldPosition(_tempVecA);
-          _tempMatrix.identity().extractRotation(carryingController.matrixWorld);
-          _tempVecB.set(0, 0.05, -0.22).applyMatrix4(_tempMatrix);
-          _tempVecA.add(_tempVecB);
-        } else {
-          const activeCam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
-          _tempVecA.set(0.24, -0.20, -0.74).applyMatrix4(activeCam.matrixWorld);
-        }
+        computeUserHoldLocalPosition(_tempVecA);
 
-        interiorGroup.worldToLocal(_tempVecA);
-
-        // Comportamiento magnético: el objeto tira suavemente hacia la escultura y se orienta buscándola
-        _magDir.subVectors(sculptureCenterLocal, _tempVecA);
+        // Reacción magnética directa hacia el espiral en el pecho de la escultura
+        _magDir.subVectors(chestSpiralPos, _tempVecA);
         const rawDist = _magDir.length();
-        const distMeters = sculptureLocalBox.distanceToPoint(gyroGroup.position);
-        const proximity = THREE.MathUtils.clamp(1.0 - (distMeters - 0.65) / 8.0, 0.0, 1.0);
+        const distToSpiral = gyroGroup.position.distanceTo(chestSpiralPos);
+        const proximity = THREE.MathUtils.clamp(1.0 - (distToSpiral - SPIRAL_ACTIVATION_DIST) / 6.8, 0.0, 1.0);
 
         if (rawDist > 0.001) {
           _magDir.divideScalar(rawDist);
-          const pullMeters = Math.min(rawDist * 0.35, 0.14 + proximity * 0.26 + Math.sin(timeSec * 4.5) * 0.018);
+          const pullMeters = Math.min(rawDist * 0.36, 0.12 + proximity * 0.28 + Math.sin(timeSec * 4.8) * 0.018);
           _tempVecA.addScaledVector(_magDir, pullMeters);
         }
 
+        // Flotación sutil incluso al portarlo
+        _tempVecA.y += Math.sin(timeSec * 2.4) * 0.025;
         gyroGroup.position.lerp(_tempVecA, Math.min(1, dt * 8.5));
 
-        // Orientación magnética hacia el centro de la escultura
-        _aimMatrix.lookAt(sculptureCenterLocal, gyroGroup.position, _upVec);
+        // Orientación magnética apuntando al espiral del pecho
+        _aimMatrix.lookAt(chestSpiralPos, gyroGroup.position, _upVec);
         _targetQuat.setFromRotationMatrix(_aimMatrix);
-        gyroAimPivot.quaternion.slerp(_targetQuat, Math.min(1, dt * 7.5));
+        gyroAimPivot.quaternion.slerp(_targetQuat, Math.min(1, dt * 7.8));
 
-        const spinSpeed = 1.6 + proximity * 6.5;
+        const spinSpeed = 1.8 + proximity * 7.0;
         gyroModel.rotation.z += dt * spinSpeed;
-        gyroModel.rotation.y += dt * (0.45 + proximity * 1.4);
+        gyroModel.rotation.y += dt * (0.55 + proximity * 1.5);
 
-        const compassPulse = 0.5 + 0.5 * Math.sin(timeSec * (3.2 + proximity * 9.0));
-        gyroLight.intensity = 0.85 + proximity * 0.62 + compassPulse * 0.22;
-        gyroLight.distance = 5.0 + proximity * 1.8;
+        const compassPulse = 0.5 + 0.5 * Math.sin(timeSec * (3.6 + proximity * 9.5));
+        const spiralBoost = Math.max(proximity, chestSpiralGlow * 0.65);
+        gyroLight.intensity = 0.85 + spiralBoost * 1.10 + compassPulse * 0.35;
+        gyroLight.distance = 5.2 + spiralBoost * 2.4;
         if (gyroHaloSprite) {
-          gyroHaloSprite.material.opacity = 0.16 + proximity * 0.12 + compassPulse * 0.06;
-          gyroHaloSprite.scale.setScalar(0.50 + proximity * 0.10 + compassPulse * 0.04);
+          gyroHaloSprite.material.opacity = 0.18 + spiralBoost * 0.20 + compassPulse * 0.09;
+          gyroHaloSprite.scale.setScalar(0.50 + spiralBoost * 0.14 + compassPulse * 0.06);
         }
         for (const mat of gyroMaterials) {
-          mat.emissive.copy(_goldColor).lerp(_goldWarm, proximity * 0.35);
-          mat.emissiveIntensity = 0.16 + proximity * 0.22 + compassPulse * 0.08;
+          mat.emissive.copy(_goldColor).lerp(_goldPulse, spiralBoost * 0.52);
+          mat.emissiveIntensity = 0.20 + spiralBoost * 0.36 + compassPulse * 0.14;
         }
 
-        if (carryingController && distMeters < 2.2 && (timeSec - lastHapticTime) > (0.45 - proximity * 0.25)) {
+        if (carryingController && distToSpiral < 2.6 && (timeSec - lastHapticTime) > (0.45 - proximity * 0.25)) {
           lastHapticTime = timeSec;
           triggerHaptic(carryingController, 0.15 + proximity * 0.35, 40);
         }
 
         updateGyroTrail(dt, timeSec, gyroGroup.position, 0.016);
 
-        if (distMeters <= 0.65) {
-          activateSculptureAwakening();
+        if (distToSpiral <= SPIRAL_ACTIVATION_DIST) {
+          startSculptureTransmission();
+        }
+        return;
+      }
+
+      if (artifactState === ARTIFACT_STATE.TRANSMITIENDO) {
+        transferPhaseElapsed += dt;
+
+        // Permanece frente a la posición del usuario mientras dispara partículas pulsantes hacia el espiral
+        computeUserHoldLocalPosition(_tempVecA);
+        _magDir.subVectors(chestSpiralPos, _tempVecA);
+        const distNow = _magDir.length();
+        if (distNow > 0.001) {
+          _magDir.divideScalar(distNow);
+          _tempVecA.addScaledVector(_magDir, Math.min(distNow * 0.28, 0.22));
+        }
+        _tempVecA.y += Math.sin(timeSec * 4.0) * 0.02;
+        gyroGroup.position.lerp(_tempVecA, Math.min(1, dt * 7.0));
+
+        _aimMatrix.lookAt(chestSpiralPos, gyroGroup.position, _upVec);
+        _targetQuat.setFromRotationMatrix(_aimMatrix);
+        gyroAimPivot.quaternion.slerp(_targetQuat, Math.min(1, dt * 8.0));
+
+        gyroModel.rotation.z += dt * 7.5;
+        gyroModel.rotation.y += dt * 1.8;
+
+        const surge = 0.5 + 0.5 * Math.sin(timeSec * 9.5);
+        gyroLight.intensity = 1.45 + surge * 0.95;
+        gyroLight.distance = 6.8;
+        if (gyroHaloSprite) {
+          gyroHaloSprite.material.opacity = 0.28 + surge * 0.16;
+          gyroHaloSprite.scale.setScalar(0.60 + surge * 0.12);
+        }
+        for (const mat of gyroMaterials) {
+          mat.emissive.copy(_goldColor).lerp(_goldPulse, 0.65);
+          mat.emissiveIntensity = 0.42 + surge * 0.32;
+        }
+
+        updateGyroTrail(dt, timeSec, gyroGroup.position, 0.015);
+        updateTransferStream(dt, timeSec, gyroGroup.position);
+
+        if (!hasTriggeredAwakenVoice && transferPhaseElapsed >= TRANSMISSION_VOICE_DELAY) {
+          triggerSculptureVoice();
+        }
+        updateMagicSand(dt, timeSec);
+
+        if (transferPhaseElapsed >= TRANSMISSION_DURATION) {
+          enterSculptureOrbit();
         }
         return;
       }
 
       if (artifactState === ARTIFACT_STATE.ACTIVADO) {
-        awakeningElapsed += dt;
-
         // Órbita elegante alrededor de la escultura (desplazada +X para no tocar la pared izquierda)
-        orbitAngle += dt * 0.52;
+        orbitAngle += dt * 0.50;
         const orbitCenterX = sculptureCenterLocal.x + 0.18;
         const targetX = orbitCenterX + Math.cos(orbitAngle) * sculptureOrbitRadius;
         const targetZ = sculptureCenterLocal.z + Math.sin(orbitAngle) * sculptureOrbitRadius;
-        const targetY = sculptureCenterLocal.y + 0.22 + Math.sin(timeSec * 1.35) * 0.14;
+        const targetY = sculptureCenterLocal.y + 0.22 + Math.sin(timeSec * 1.35) * 0.12;
 
         _tempVecA.set(targetX, targetY, targetZ);
-        gyroGroup.position.lerp(_tempVecA, Math.min(1, dt * 3.0));
+        gyroGroup.position.lerp(_tempVecA, Math.min(1, dt * 2.8));
 
-        // Mantiene su orientación hacia la escultura mientras gira nítidamente
         _aimMatrix.lookAt(sculptureCenterLocal, gyroGroup.position, _upVec);
         _targetQuat.setFromRotationMatrix(_aimMatrix);
         gyroAimPivot.quaternion.slerp(_targetQuat, Math.min(1, dt * 4.5));
 
-        gyroModel.rotation.z += dt * 2.2;
-        gyroModel.rotation.y += dt * 0.95;
+        gyroModel.rotation.z += dt * 1.85;
+        gyroModel.rotation.y += dt * 0.85;
 
-        // Estela conservada con brillo controlado para distinguir claramente el giroscopio y su movimiento
-        updateGyroTrail(dt, timeSec, gyroGroup.position, 0.013);
-
-        // Flujo de esencia luminosa del giroscopio hacia la escultura
-        updateTransferStream(dt, timeSec, gyroGroup.position);
-
-        // Brillo intermitente a modo de latido de corazón ("lub-dub ... pausa")
-        const heartbeat = getHeartbeatPulse(timeSec, 64);
-        gyroLight.intensity = 0.55 + heartbeat * 2.15;
-        gyroLight.distance = 5.2 + heartbeat * 2.6;
+        // Brillo sutil y armónico mientras orbita la escultura
+        const subtlePulse = 0.5 + 0.5 * Math.sin(timeSec * 2.1);
+        gyroLight.intensity = 0.42 + subtlePulse * 0.36;
+        gyroLight.distance = 4.6 + subtlePulse * 0.7;
         if (gyroHaloSprite) {
-          gyroHaloSprite.material.opacity = 0.10 + heartbeat * 0.34;
-          gyroHaloSprite.scale.setScalar(0.46 + heartbeat * 0.24);
+          gyroHaloSprite.material.opacity = 0.08 + subtlePulse * 0.09;
+          gyroHaloSprite.scale.setScalar(0.44 + subtlePulse * 0.06);
         }
         for (const mat of gyroMaterials) {
-          mat.emissive.copy(_goldColor).lerp(_goldPulse, heartbeat * 0.72);
-          mat.emissiveIntensity = 0.12 + heartbeat * 0.62;
+          mat.emissive.copy(_goldColor).lerp(_goldWarm, subtlePulse * 0.35);
+          mat.emissiveIntensity = 0.10 + subtlePulse * 0.16;
         }
 
-        // La escultura NO brilla; queda cubierta y rodeada permanentemente por partículas luminosas mágicas
-        // (tanto mientras habla como después de terminar de hablar)
-        if (magicSandMat && magicSandPoints) {
-          const isSpeaking = Boolean(
-            (narrationTracks.awaken.audio && narrationTracks.awaken.audio.isPlaying) ||
-            ('speechSynthesis' in window && window.speechSynthesis.speaking)
-          );
-          const sandRamp = THREE.MathUtils.smoothstep(awakeningElapsed, 0.35, 2.1);
-          const gentleWave = 0.5 + 0.5 * Math.sin(timeSec * 1.8);
-          const targetSpeakingBoost = isSpeaking ? 1.0 : 0.0;
-
-          magicSandMat.uniforms.uSpeakingBoost.value = THREE.MathUtils.lerp(
-            magicSandMat.uniforms.uSpeakingBoost.value,
-            targetSpeakingBoost,
-            Math.min(1, dt * 2.2)
-          );
-          magicSandMat.uniforms.uTime.value = timeSec;
-          magicSandMat.uniforms.uIntensity.value = sandRamp * (0.90 + gentleWave * 0.10 + magicSandMat.uniforms.uSpeakingBoost.value * 0.08);
-          magicSandPoints.visible = sandRamp > 0.005;
-        }
+        updateGyroTrail(dt, timeSec, gyroGroup.position, 0.015);
+        updateTransferStream(dt, timeSec, gyroGroup.position);
+        updateMagicSand(dt, timeSec);
       }
     }
 
@@ -1894,9 +2211,6 @@
       leafMaterial.uniforms.uOpacity.value = 1.0;
 
       fireflies.visible = false;
-
-      magicWaveRing.visible = true;
-      magicWaveRing.material.opacity = 0.85;
       magicWaveLight.intensity = 4.5;
       showToast('✨ Materializando Pasillo y Escultura...');
     }
@@ -2092,10 +2406,6 @@
         leafMaterial.uniforms.uTime.value = timeSec;
         leafMaterial.uniforms.uProgress.value = eased;
         leafMaterial.uniforms.uOpacity.value = 1.0;
-        magicWaveRing.position.y = Math.min(revealH, 6.0);
-        magicWaveRing.rotation.z = timeSec * 1.8;
-        magicWaveRing.scale.setScalar(1.0 + Math.sin(timeSec * 5.0) * 0.12);
-        magicWaveRing.material.opacity = (1.0 - materializationT) * 0.85;
         magicWaveLight.position.set(0, Math.min(revealH + 0.5, 6.5), -(totalCorridorLength * 0.42));
         magicWaveLight.intensity = (1.0 - materializationT * 0.7) * 5.0;
 
@@ -2103,7 +2413,6 @@
           isMaterializing = false;
           renderer.localClippingEnabled = false;
           clippingPlane.constant = 1000;
-          magicWaveRing.visible = false;
           magicWaveLight.intensity = 0;
 
           leafParticles.visible = false;
@@ -2123,6 +2432,7 @@
       }
 
       checkMidCorridorIntroTrigger();
+      updateChestSpiralAndProximity(dt, timeSec);
       updateArtifactAndAwakening(dt, timeSec);
 
       renderer.render(scene, camera);
