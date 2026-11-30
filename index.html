@@ -68,13 +68,12 @@
 
     /* Modo Pantalla Completa inmersivo (también habilita vista limpia total en iPhone / iOS Safari) */
     body.immersive-fullscreen #status-pill,
-    body.immersive-fullscreen #xr-launch-bar,
     body.immersive-fullscreen #btn-replay-magic {
       opacity: 0;
       pointer-events: none;
       transform: translateY(-6px);
     }
-    #status-pill, #xr-launch-bar, #btn-replay-magic {
+    #status-pill, #btn-replay-magic, #btn-restart-experience, #btn-return-home {
       transition: opacity 0.25s ease, transform 0.25s ease;
     }
     body.immersive-fullscreen #btn-fullscreen {
@@ -91,7 +90,7 @@
   <!-- Notificación flotante -->
   <div id="toast-banner">Cargando sala inmersiva...</div>
 
-  <!-- PANTALLA DE CARGA -->
+  <!-- PANTALLA PRINCIPAL DE INICIO / CARGA -->
   <div id="loading-modal" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-stone-950/95 backdrop-blur-md px-6 text-center transition-opacity duration-500">
     <div class="w-14 h-14 mb-4 rounded-full bg-emerald-500/10 border border-lime-300/40 flex items-center justify-center shadow-[0_0_30px_rgba(132,204,22,0.25)]">
       <div class="w-3.5 h-3.5 rounded-full bg-yellow-300 animate-ping"></div>
@@ -105,23 +104,70 @@
       </div>
       <span id="progress-text" class="text-[10px] font-mono text-lime-300/80 mt-2">0%</span>
     </div>
+
+    <!-- Botones de inicio: Exploración 3D, VR/XR y AR -->
     <div id="launch-controls" class="hidden flex-col gap-3 w-full max-w-xs">
-      <button id="btn-start-preview" class="magic-cta w-full py-4 px-7 rounded-full text-stone-950 font-extrabold text-xs uppercase tracking-widest flex items-center justify-center gap-2">
-        <span>Explorar Sala Ahora</span>
+      <button id="btn-start-preview" type="button" class="magic-cta w-full py-3.5 px-6 rounded-full text-stone-950 font-extrabold text-xs uppercase tracking-widest flex items-center justify-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9"/>
+        </svg>
+        <span>Explorar Sala 3D</span>
+      </button>
+
+      <button id="btn-enter-vr" type="button" class="magic-btn w-full py-3.5 px-6 rounded-full text-yellow-200 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+        </svg>
+        <span>Entrar en XR / VR (Quest 3)</span>
+      </button>
+
+      <button id="btn-enter-ar" type="button" class="magic-btn w-full py-3.5 px-6 rounded-full text-lime-200 font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 8V6a2 2 0 012-2h2M4 16v2a2 2 0 002 2h2m8-16h2a2 2 0 012 2v2m-4 12h2a2 2 0 002-2v-2M12 8v8m-4-4h8"/>
+        </svg>
+        <span>Modo AR (Passthrough)</span>
+      </button>
+
+      <!-- Fallback iOS -->
+      <button id="btn-enter-ar-ios" type="button" class="hidden magic-btn w-full py-3.5 px-6 rounded-full text-lime-200 font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 8V6a2 2 0 012-2h2M4 16v2a2 2 0 002 2h2m8-16h2a2 2 0 012 2v2m-4 12h2a2 2 0 002-2v-2M12 8v8m-4-4h8"/>
+        </svg>
+        <span>Modo AR (iOS)</span>
       </button>
     </div>
   </div>
 
-  <!-- INTERFAZ DE CONTROL Y LANZAMIENTO VR / AR -->
+  <!-- INTERFAZ DE CONTROL EN MODALIDADES 3D / AR / XR -->
   <div id="hud-overlay">
     <header class="w-full flex flex-wrap items-center justify-between gap-2">
       <div id="status-pill" class="flex items-center gap-2.5 bg-stone-950/85 border border-lime-400/35 rounded-full px-4 py-2 shadow-lg">
         <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-lime-400 animate-pulse"></span>
         <span id="status-text" class="text-[11px] font-medium text-stone-100">Sala activa · Avanza por el pasillo</span>
       </div>
-      <div class="interactive flex items-center gap-2 ml-auto">
-        <button id="btn-replay-magic" class="px-3.5 py-2 rounded-full bg-stone-950/85 border border-yellow-300/40 text-yellow-200 text-[11px] font-medium active:scale-95 transition-transform">✨ Materializar Hojas</button>
-        <button id="btn-fullscreen" type="button" aria-label="Pantalla completa" title="Pantalla completa" class="px-3.5 py-2 rounded-full bg-stone-950/85 border border-lime-400/40 text-lime-100 text-[11px] font-medium flex items-center gap-1.5 active:scale-95 transition-transform backdrop-blur-sm">
+      <div class="interactive flex flex-wrap items-center gap-2 ml-auto">
+        <button id="btn-replay-magic" type="button" title="Repetir materialización" class="px-3 py-2 rounded-full bg-stone-950/85 border border-yellow-300/40 text-yellow-200 text-[11px] font-medium flex items-center gap-1.5 active:scale-95 transition-transform backdrop-blur-sm">
+          <svg class="w-3.5 h-3.5 text-yellow-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+          </svg>
+          <span class="hidden sm:inline">Materializar</span>
+        </button>
+
+        <button id="btn-restart-experience" type="button" aria-label="Reiniciar experiencia" title="Reiniciar experiencia" class="px-3 py-2 rounded-full bg-stone-950/85 border border-lime-400/45 text-lime-100 text-[11px] font-medium flex items-center gap-1.5 active:scale-95 transition-transform backdrop-blur-sm">
+          <svg class="w-3.5 h-3.5 text-lime-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h5M20 20v-5h-5M5.64 15.36A8 8 0 0019.36 13M18.36 8.64A8 8 0 004.64 11"/>
+          </svg>
+          <span>Reiniciar</span>
+        </button>
+
+        <button id="btn-return-home" type="button" aria-label="Regresar al inicio" title="Regresar al inicio" class="px-3 py-2 rounded-full bg-stone-950/85 border border-amber-300/45 text-amber-100 text-[11px] font-medium flex items-center gap-1.5 active:scale-95 transition-transform backdrop-blur-sm">
+          <svg class="w-3.5 h-3.5 text-amber-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3 10.5L12 3l9 7.5M5 9.5V20h14V9.5"/>
+          </svg>
+          <span>Inicio</span>
+        </button>
+
+        <button id="btn-fullscreen" type="button" aria-label="Pantalla completa" title="Pantalla completa" class="px-3 py-2 rounded-full bg-stone-950/85 border border-lime-400/40 text-lime-100 text-[11px] font-medium flex items-center gap-1.5 active:scale-95 transition-transform backdrop-blur-sm">
           <svg id="icon-fs-enter" class="w-3.5 h-3.5 text-yellow-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/>
           </svg>
@@ -134,23 +180,13 @@
     </header>
 
     <footer class="w-full flex flex-col items-center gap-3">
-      <div id="xr-launch-bar" class="interactive flex flex-wrap items-center justify-center gap-2.5 w-full max-w-md">
-        <button id="btn-enter-vr" class="magic-cta flex-1 min-w-[165px] py-3.5 px-5 rounded-full text-stone-950 font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-          <span>Entrar en VR (Quest 3)</span>
-        </button>
-        <button id="btn-enter-ar" class="magic-btn flex-1 min-w-[165px] py-3.5 px-5 rounded-full text-lime-200 font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2">Modo AR (Passthrough)</button>
-        <!-- Fallback iOS -->
-        <button id="btn-enter-ar-ios" class="hidden magic-btn flex-1 min-w-[165px] py-3.5 px-5 rounded-full text-lime-200 font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2">AR (iOS Quick Look)</button>
-      </div>
-
       <div class="interactive flex items-center justify-center gap-3 w-full max-w-sm">
-        <button id="btn-step-back" class="magic-btn flex-1 py-3 px-4 rounded-2xl flex items-center justify-center gap-2 text-lime-100 text-xs font-semibold tracking-wider uppercase"><span>↓ Atrás</span></button>
-        <button id="btn-reset-walk" title="Volver a la entrada" class="px-4 py-2 rounded-2xl bg-stone-950/90 border border-yellow-300/40 flex flex-col items-center justify-center min-w-[92px] shadow-inner active:scale-95 transition-transform">
+        <button id="btn-step-back" type="button" class="magic-btn flex-1 py-3 px-4 rounded-2xl flex items-center justify-center gap-2 text-lime-100 text-xs font-semibold tracking-wider uppercase"><span>↓ Atrás</span></button>
+        <button id="btn-reset-walk" type="button" title="Volver a la entrada" class="px-4 py-2 rounded-2xl bg-stone-950/90 border border-yellow-300/40 flex flex-col items-center justify-center min-w-[92px] shadow-inner active:scale-95 transition-transform">
           <span class="text-[9px] uppercase tracking-widest text-lime-300/80">Recorrido</span>
           <span id="distance-readout" class="text-sm font-mono font-bold text-yellow-300">0.0 m</span>
         </button>
-        <button id="btn-step-forward" class="magic-btn flex-1 py-3 px-4 rounded-2xl flex items-center justify-center gap-2 text-yellow-200 text-xs font-semibold tracking-wider uppercase"><span>Avanzar ↑</span></button>
+        <button id="btn-step-forward" type="button" class="magic-btn flex-1 py-3 px-4 rounded-2xl flex items-center justify-center gap-2 text-yellow-200 text-xs font-semibold tracking-wider uppercase"><span>Avanzar ↑</span></button>
       </div>
     </footer>
   </div>
@@ -201,6 +237,9 @@
     let hallAnchorGroup, walkStageGroup, interiorGroup;
     let clippingPlane, leafParticles, leafMaterial, magicWaveLight;
     let fireflies, fireflyMaterial;
+
+    // Modalidad activa: 'home' | '3d' | 'vr' | 'ar'
+    let activeExperienceMode = 'home';
 
     // Entidades de la escultura y su espiral topológico en el pecho
     let sculptureGroup = null;
@@ -348,6 +387,8 @@
     const btnEnterAR = document.getElementById('btn-enter-ar');
     const btnEnterARIos = document.getElementById('btn-enter-ar-ios');
     const btnReplayMagic = document.getElementById('btn-replay-magic');
+    const btnRestartExperience = document.getElementById('btn-restart-experience');
+    const btnReturnHome = document.getElementById('btn-return-home');
     const btnFullscreen = document.getElementById('btn-fullscreen');
     const iconFsEnter = document.getElementById('icon-fs-enter');
     const iconFsExit = document.getElementById('icon-fs-exit');
@@ -367,6 +408,12 @@
       showToast._t = setTimeout(() => { toastBanner.style.opacity = '0'; }, duration);
     }
 
+    function getModeLabel() {
+      if (activeExperienceMode === 'ar') return 'Modo AR';
+      if (activeExperienceMode === 'vr') return 'Modo XR / VR';
+      return 'Modo 3D';
+    }
+
     // Curva orgánica de latido de corazón relajado ("lub-dub ... pausa")
     function getHeartbeatPulse(timeSec, bpm = RELAXED_HEART_BPM) {
       const period = 60 / bpm;
@@ -374,6 +421,117 @@
       const lub = Math.exp(-Math.pow((p - 0.13) / 0.055, 2));
       const dub = 0.72 * Math.exp(-Math.pow((p - 0.30) / 0.062, 2));
       return Math.min(1.0, lub + dub);
+    }
+
+    // --- REINICIAR EXPERIENCIA Y REGRESAR AL INICIO (3D / AR / XR) ---
+    function resetExperience({ materialize = true, silent = false } = {}) {
+      fadeOutCurrentNarration(0.2);
+
+      artifactState = ARTIFACT_STATE.EXPLORACION;
+      carryingMode = null;
+      carryingController = null;
+      orbitAngle = 0;
+      transferPhaseElapsed = 0;
+      hasTriggeredAwakenVoice = false;
+      awakeningElapsed = 0;
+      hasTriggeredMidCorridor = false;
+
+      transferStreamActive = false;
+      transferStreamFade = 0;
+      transferTotalElapsed = 0;
+      if (transferPoints) transferPoints.visible = false;
+      if (transferMat) transferMat.uniforms.uFade.value = 0;
+
+      if (magicSandPoints) magicSandPoints.visible = false;
+      if (magicSandMat) {
+        magicSandMat.uniforms.uIntensity.value = 0;
+        magicSandMat.uniforms.uSpeakingBoost.value = 0;
+      }
+
+      chestSpiralGlow = 0;
+      chestSpiralImpact = 0;
+      currentResonanceLevel = 0;
+      isUserFacingSpiral = false;
+      if (chestSpiralMesh) chestSpiralMesh.visible = false;
+      if (chestSpiralMat) {
+        chestSpiralMat.uniforms.uIntensity.value = 0;
+        chestSpiralMat.uniforms.uImpact.value = 0;
+      }
+      if (chestSpiralLight) chestSpiralLight.intensity = 0;
+
+      if (trailLives) trailLives.fill(0);
+      if (trailPoints) {
+        trailPoints.visible = false;
+        if (trailPoints.geometry?.attributes?.aLife) {
+          trailPoints.geometry.attributes.aLife.needsUpdate = true;
+        }
+      }
+
+      if (gyroGroup) {
+        gyroGroup.position.copy(gyroRestPosition);
+        if (gyroAimPivot) gyroAimPivot.quaternion.identity();
+      }
+
+      moveButtonDir = 0;
+      targetWalkOffset.set(0, 0, 0);
+      currentWalkOffset.set(0, 0, 0);
+      if (walkStageGroup) walkStageGroup.position.set(0, 0, 0);
+      if (hallAnchorGroup) {
+        hallAnchorGroup.position.set(0, 0, 0);
+        hallAnchorGroup.rotation.set(0, 0, 0);
+      }
+
+      yaw = 0;
+      pitch = 0;
+      if (!renderer.xr.isPresenting && camera) {
+        camera.rotation.set(0, 0, 0, 'YXZ');
+      }
+      distanceReadout.textContent = '0.0 m';
+
+      statusDot.className = 'w-2.5 h-2.5 rounded-full bg-lime-400 animate-pulse';
+      statusText.textContent = `${getModeLabel()} · Avanza por el pasillo`;
+
+      if (materialize) {
+        triggerMaterializationWave();
+        if (!silent) showToast('Experiencia reiniciada');
+      } else {
+        isMaterializing = false;
+        renderer.localClippingEnabled = false;
+        if (clippingPlane) clippingPlane.constant = 1000;
+        if (magicWaveLight) magicWaveLight.intensity = 0;
+        if (leafParticles) leafParticles.visible = false;
+        if (fireflies) fireflies.visible = true;
+      }
+    }
+
+    async function returnToHome() {
+      const session = renderer.xr.getSession();
+      if (session) {
+        try {
+          await session.end();
+        } catch (_) {}
+      }
+
+      if (getNativeFullscreenElement()) {
+        try {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          else if (document.msExitFullscreen) document.msExitFullscreen();
+        } catch (_) {}
+      }
+      isPseudoFullscreen = false;
+      updateFullscreenUI();
+
+      activeExperienceMode = 'home';
+      resetExperience({ materialize: false, silent: true });
+
+      scene.background = new THREE.Color(0x050a08);
+      scene.fog = new THREE.FogExp2(0x050a08, 0.018);
+
+      btnFullscreen.classList.remove('hidden');
+      hudOverlay.classList.remove('active');
+      loadingModal.classList.remove('hidden');
+      showToast('Menú principal · Selecciona una modalidad', 2600);
     }
 
     // --- PANTALLA COMPLETA MULTIPLATAFORMA (PC, ANDROID E IPHONE/IOS) ---
@@ -791,19 +949,13 @@
         const handleGrabAttempt = () => {
           unlockAudio();
           if (artifactState === ARTIFACT_STATE.EXPLORACION && !isMaterializing) {
-            if (tryGrabGyroWithController(controller)) return true;
+            return tryGrabGyroWithController(controller);
           }
           return false;
         };
 
-        controller.addEventListener('selectstart', () => {
-          const grabbed = handleGrabAttempt();
-          if (!grabbed && artifactState === ARTIFACT_STATE.EXPLORACION) {
-            if (!isControllerPointingAtGyro(controller)) {
-              triggerMaterializationWave();
-            }
-          }
-        });
+        // En AR/XR el toque o gatillo solo intenta tomar el objeto mágico; nunca vuelve a materializar el pasillo
+        controller.addEventListener('selectstart', handleGrabAttempt);
         controller.addEventListener('squeezestart', handleGrabAttempt);
 
         scene.add(controller);
@@ -833,7 +985,7 @@
 
       statusDot.className = 'w-2.5 h-2.5 rounded-full bg-yellow-300 animate-ping';
       statusText.textContent = 'Objeto mágico tomado · Colócate frente a la escultura';
-      showToast('✨ Acércate de frente al espiral de la escultura...');
+      showToast('Acércate de frente al espiral de la escultura...');
     }
 
     function tryGrabGyroWithController(controller) {
@@ -2293,10 +2445,9 @@
         document.getElementById('progress-bar').style.width = '100%';
         document.getElementById('progress-text').textContent = '100%';
         document.getElementById('progress-container').classList.add('hidden');
-        document.getElementById('loading-message').textContent = '¡Pasillo, Escultura y Artefacto listos!';
+        document.getElementById('loading-message').textContent = 'Elige tu modalidad para explorar el Pasillo Surrealista.';
         launchControls.classList.remove('hidden');
         launchControls.classList.add('flex');
-        triggerMaterializationWave();
       } catch (e) {
         console.error('Error cargando modelos:', e);
         document.getElementById('loading-message').textContent = 'Error al cargar modelos GLB. Verifica tu conexión.';
@@ -2304,7 +2455,7 @@
     }
 
     function checkMidCorridorIntroTrigger() {
-      if (hasTriggeredMidCorridor || isMaterializing) return;
+      if (activeExperienceMode === 'home' || hasTriggeredMidCorridor || isMaterializing) return;
 
       const activeCam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
       activeCam.getWorldPosition(_camLocalPos);
@@ -2317,7 +2468,7 @@
         hasTriggeredMidCorridor = true;
         playNarrativeTrack('intro');
         statusText.textContent = 'Explora el pasillo · Encuentra el objeto mágico';
-        showToast('✨ Escuchando introducción...');
+        showToast('Escuchando introducción...');
       }
     }
 
@@ -2335,7 +2486,7 @@
 
       statusDot.className = 'w-2.5 h-2.5 rounded-full bg-yellow-300 animate-ping';
       statusText.textContent = 'Transmitiendo energía al espiral de la escultura...';
-      showToast('✨ El objeto mágico transmite energía hacia el espiral', 3400);
+      showToast('El objeto mágico transmite energía hacia el espiral', 3400);
     }
 
     // Dispara la voz justo cuando la oleada de partículas alcanza el espiral
@@ -2349,7 +2500,7 @@
 
       statusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-300 shadow-[0_0_12px_#fcd34d]';
       statusText.textContent = 'Esencia recibida · Escuchando a la escultura';
-      showToast('✨ La escultura despierta y comienza a hablar', 4600);
+      showToast('La escultura despierta y comienza a hablar', 4600);
     }
 
     // Fase 2 de activación: el objeto se desprende suavemente y orbita la escultura brillando sutilmente
@@ -2598,44 +2749,87 @@
 
       fireflies.visible = false;
       magicWaveLight.intensity = 4.5;
-      showToast('✨ Materializando Pasillo y Escultura...');
+      showToast('Materializando Pasillo y Escultura...');
     }
 
     function setupUIAndDesktopControls() {
+      // Evita que los toques en botones del HUD disparen selectstart de WebXR en modo AR (dom-overlay)
+      hudOverlay.addEventListener('beforexrselect', (e) => {
+        if (e.target && e.target.closest('.interactive')) {
+          e.preventDefault();
+        }
+      });
+
       btnStartPreview.addEventListener('click', () => {
         unlockAudio();
+        activeExperienceMode = '3d';
+        btnFullscreen.classList.remove('hidden');
         loadingModal.classList.add('hidden');
         hudOverlay.classList.add('active');
-        triggerMaterializationWave();
+        resetExperience({ materialize: true, silent: true });
       });
-      btnReplayMagic.addEventListener('click', () => {
+
+      btnReplayMagic.addEventListener('click', (e) => {
+        e.stopPropagation();
         unlockAudio();
         triggerMaterializationWave();
       });
+
+      btnRestartExperience.addEventListener('click', (e) => {
+        e.stopPropagation();
+        unlockAudio();
+        resetExperience({ materialize: true });
+      });
+
+      btnReturnHome.addEventListener('click', (e) => {
+        e.stopPropagation();
+        returnToHome();
+      });
+
       btnFullscreen.addEventListener('click', (e) => {
         e.stopPropagation();
         toggleFullscreen();
       });
+
       btnEnterVR.addEventListener('click', () => { unlockAudio(); startXRSession('immersive-vr'); });
       btnEnterAR.addEventListener('click', () => { unlockAudio(); startXRSession('immersive-ar'); });
 
       btnEnterARIos.addEventListener('click', () => {
         unlockAudio();
-        showToast('En iOS, usa el modo 3D o instala WebXR. Abriendo vista 3D...');
+        activeExperienceMode = '3d';
+        btnFullscreen.classList.remove('hidden');
         loadingModal.classList.add('hidden');
         hudOverlay.classList.add('active');
+        resetExperience({ materialize: true, silent: true });
+        showToast('En iOS WebXR AR no está disponible · Explorando en modo 3D');
       });
 
       const bindWalkButton = (btn, dir) => {
         btn.addEventListener('pointerdown', (e) => {
-          e.preventDefault(); unlockAudio(); btn.classList.add('pressing'); moveButtonDir = dir;
+          e.preventDefault();
+          e.stopPropagation();
+          unlockAudio();
+          btn.classList.add('pressing');
+          moveButtonDir = dir;
           advanceAlongViewDirection(dir * 1.6, 0);
         });
-        const stopPress = () => { btn.classList.remove('pressing'); if (moveButtonDir === dir) moveButtonDir = 0; };
-        btn.addEventListener('pointerup', stopPress); btn.addEventListener('pointerleave', stopPress); btn.addEventListener('pointercancel', stopPress);
+        const stopPress = (e) => {
+          if (e) e.stopPropagation();
+          btn.classList.remove('pressing');
+          if (moveButtonDir === dir) moveButtonDir = 0;
+        };
+        btn.addEventListener('pointerup', stopPress);
+        btn.addEventListener('pointerleave', stopPress);
+        btn.addEventListener('pointercancel', stopPress);
       };
-      bindWalkButton(btnStepForward, 1); bindWalkButton(btnStepBack, -1);
-      btnResetWalk.addEventListener('click', () => { targetWalkOffset.set(0, 0, 0); showToast('Regresando a la entrada del pasillo'); });
+      bindWalkButton(btnStepForward, 1);
+      bindWalkButton(btnStepBack, -1);
+
+      btnResetWalk.addEventListener('click', (e) => {
+        e.stopPropagation();
+        targetWalkOffset.set(0, 0, 0);
+        showToast('Regresando a la entrada del pasillo');
+      });
 
       const viewport = document.getElementById('webgl-viewport');
       viewport.addEventListener('pointerdown', (e) => {
@@ -2728,44 +2922,79 @@
             if (Math.abs(stickX) > 0.25) hallAnchorGroup.rotation.y -= stickX * 1.4 * dt;
           }
         }
-        if (gp.buttons[4]?.pressed && buttonCooldown <= 0) { buttonCooldown = 0.45; targetWalkOffset.set(0, 0, 0); }
-        if (gp.buttons[5]?.pressed && buttonCooldown <= 0) { buttonCooldown = 0.45; triggerMaterializationWave(); }
+        if (gp.buttons[4]?.pressed && buttonCooldown <= 0) { buttonCooldown = 0.55; resetExperience({ materialize: true }); }
+        if (gp.buttons[5]?.pressed && buttonCooldown <= 0) { buttonCooldown = 0.55; returnToHome(); }
       }
     }
 
     async function startXRSession(requestedMode = 'immersive-vr') {
-      loadingModal.classList.add('hidden');
-      hudOverlay.classList.add('active');
-      if (!navigator.xr) { showToast('WebXR no detectado en este navegador · Modo 3D activo'); return; }
+      if (!navigator.xr) {
+        activeExperienceMode = '3d';
+        btnFullscreen.classList.remove('hidden');
+        loadingModal.classList.add('hidden');
+        hudOverlay.classList.add('active');
+        resetExperience({ materialize: true, silent: true });
+        showToast('WebXR no detectado en este navegador · Modo 3D activo');
+        return;
+      }
       try {
-        let mode = requestedMode; let supported = await navigator.xr.isSessionSupported(mode);
+        let mode = requestedMode;
+        let supported = await navigator.xr.isSessionSupported(mode);
         if (!supported) {
           const fallback = mode === 'immersive-vr' ? 'immersive-ar' : 'immersive-vr';
           if (await navigator.xr.isSessionSupported(fallback)) { mode = fallback; supported = true; }
         }
-        if (!supported) { showToast('Visor XR no conectado · Explorando en pantalla 3D'); return; }
+        if (!supported) {
+          activeExperienceMode = '3d';
+          btnFullscreen.classList.remove('hidden');
+          loadingModal.classList.add('hidden');
+          hudOverlay.classList.add('active');
+          resetExperience({ materialize: true, silent: true });
+          showToast('Visor XR no conectado · Explorando en pantalla 3D');
+          return;
+        }
+
         const session = await navigator.xr.requestSession(mode, {
           optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'dom-overlay'],
           domOverlay: { root: hudOverlay }
         });
+
+        activeExperienceMode = mode === 'immersive-ar' ? 'ar' : 'vr';
+        loadingModal.classList.add('hidden');
+        hudOverlay.classList.add('active');
+        btnFullscreen.classList.add('hidden');
+
         try { renderer.xr.setReferenceSpaceType('local-floor'); } catch (_) { renderer.xr.setReferenceSpaceType('local'); }
         await renderer.xr.setSession(session);
+
         if (mode === 'immersive-ar' || session.environmentBlendMode === 'alpha-blend') {
           scene.background = null; scene.fog = null;
         } else {
           scene.background = new THREE.Color(0x050a08); scene.fog = new THREE.FogExp2(0x050a08, 0.018);
         }
-        hallAnchorGroup.position.set(0, 0, 0); hallAnchorGroup.visible = true;
-        targetWalkOffset.set(0, 0, 0); currentWalkOffset.set(0, 0, 0);
-        if (artifactState === ARTIFACT_STATE.EXPLORACION) {
-          hasTriggeredMidCorridor = false;
-        }
-        triggerMaterializationWave();
+
+        hallAnchorGroup.position.set(0, 0, 0);
+        hallAnchorGroup.visible = true;
+        resetExperience({ materialize: true, silent: true });
+
         session.addEventListener('end', () => {
-          scene.background = new THREE.Color(0x050a08); scene.fog = new THREE.FogExp2(0x050a08, 0.018);
+          scene.background = new THREE.Color(0x050a08);
+          scene.fog = new THREE.FogExp2(0x050a08, 0.018);
+          btnFullscreen.classList.remove('hidden');
+          if (activeExperienceMode !== 'home') {
+            activeExperienceMode = 'home';
+            resetExperience({ materialize: false, silent: true });
+            hudOverlay.classList.remove('active');
+            loadingModal.classList.remove('hidden');
+          }
         });
       } catch (err) {
         console.warn('No se pudo abrir sesión XR:', err);
+        activeExperienceMode = '3d';
+        btnFullscreen.classList.remove('hidden');
+        loadingModal.classList.add('hidden');
+        hudOverlay.classList.add('active');
+        resetExperience({ materialize: true, silent: true });
         showToast('Modo 3D activo en navegador');
       }
     }
@@ -2807,7 +3036,7 @@
           fireflies.visible = true;
 
           if (artifactState === ARTIFACT_STATE.EXPLORACION && !hasTriggeredMidCorridor) {
-            statusText.textContent = 'Pasillo materializado · Avanza y busca el objeto mágico';
+            statusText.textContent = `${getModeLabel()} · Avanza y busca el objeto mágico`;
           }
         }
       } else if (leafParticles && leafParticles.visible) {
