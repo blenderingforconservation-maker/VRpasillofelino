@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>El pasillo que sueña</title>
+<meta name="claude:search" content="Experiencia 3D inmersiva para el navegador: un pasillo de piedra nocturno con una escultura felina, un objeto dorado y una reja que se abre a un jardín imposible. Se recorre en primera persona, con sonido, en cinco momentos. Prueba piloto de Portales de Leonora.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#071316">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--t:max(14px,env(safe-area-inset-top));--b:max(18px,env(safe-area-inset-bottom));--l:max(16px,env(safe-area-inset-left));--r:max(16px,env(safe-area-inset-right));--oro:#e9c477;--crema:#f3ead8;--noche:#071316}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:var(--noche);color:var(--crema);color-scheme:dark;font:400 16px/1.45 'Instrument Sans',system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+h1,h2,#linea{font-family:'Cormorant Garamond',Georgia,serif;font-weight:500}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+#camara{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+button{font:500 15px/1 'Instrument Sans',system-ui,sans-serif;color:var(--crema);background:rgba(7,19,22,.58);border:1px solid rgba(233,196,119,.38);border-radius:999px;min-height:46px;padding:0 18px;cursor:pointer;touch-action:none;transition:background .2s,border-color .2s,opacity .4s}
+button:active,button.on{background:rgba(233,196,119,.26);border-color:var(--oro)}
+button:focus-visible{outline:2px solid var(--oro);outline-offset:3px}
+[hidden]{display:none!important}
+#portada{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:flex-end;padding:var(--t) calc(var(--r) + 10px) calc(var(--b) + 26px) calc(var(--l) + 10px);transition:opacity 1.4s;background:radial-gradient(circle at 50% 30%,#f1e6cc 0 10.5vmin,rgba(217,214,190,.32) 10.8vmin,rgba(90,130,128,.18) 26vmin,transparent 62vmin),linear-gradient(#0a2329,#0d2c30 46%,#071316 82%)}
+#portada.fuera{opacity:0;pointer-events:none}
+#portada h1{font-size:clamp(46px,13vw,84px);line-height:.95;max-width:8em;text-wrap:balance}
+#portada p{margin-top:14px;max-width:34em;color:#c9d3cb}
+#carga{height:2px;margin-top:28px;max-width:420px;background:rgba(243,234,216,.18)}#carga i{display:block;height:100%;width:0;background:var(--oro);transition:width .25s}
+#entrar{align-self:flex-start;margin-top:28px;min-height:54px;padding:0 30px;font-size:17px;font-weight:600;background:var(--oro);color:#1b1407;border:0}
+#entradas{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}#entradas #entrar{margin-top:0}#entradas button{min-height:54px;padding:0 26px;font-size:17px;border-color:var(--oro)}
+#portada #nota{font-size:14px;margin-top:16px}
+#bSalir{display:none}.inm #bSalir{display:block}.inm #bPan{display:none}.colocando #andar,.colocando #bMom,.colocando #rumbo{display:none!important}
+#hud{position:fixed;inset:0;z-index:3;pointer-events:none;opacity:0;transition:opacity 1.2s}#hud.on{opacity:1}#hud button{pointer-events:auto}
+#hud:not(.on) button{pointer-events:none}
+#arriba{position:absolute;top:var(--t);right:var(--r);display:flex;gap:8px}
+#arriba button{padding:0 15px;font-size:14px;min-height:44px}
+#linea{position:absolute;left:0;right:0;top:calc(var(--t) + 62px);padding:0 28px;text-align:center;font-size:clamp(23px,6vw,32px);line-height:1.15;text-shadow:0 1px 18px #041012,0 0 4px #041012;opacity:0;transition:opacity .9s;text-wrap:balance}#linea.on{opacity:1}
+#andar{position:absolute;left:var(--l);right:var(--r);bottom:var(--b);display:flex;justify-content:center;gap:10px}
+#andar button{flex:1;max-width:190px;min-height:58px;font-size:16px}
+#tomar{position:absolute;left:50%;bottom:calc(var(--b) + 78px);transform:translateX(-50%);background:var(--oro)!important;color:#1b1407;border:0;min-height:52px;padding:0 26px;font-weight:600;white-space:nowrap}
+#rumbo{position:absolute;top:50%;width:46px;height:46px;margin-top:-23px;opacity:0;transition:opacity .5s;color:var(--oro)}#rumbo.on{opacity:.95;animation:late 1.6s ease-in-out infinite}
+@keyframes late{50%{scale:1.22}}
+#panel{position:absolute;top:calc(var(--t) + 54px);right:var(--r);width:min(300px,calc(100vw - 32px));background:rgba(7,19,22,.93);border:1px solid rgba(233,196,119,.3);border-radius:18px;padding:16px;pointer-events:auto;z-index:4}
+#panel button{width:100%;text-align:left;border-radius:12px;margin-top:7px;background:rgba(243,234,216,.06);border-color:transparent}
+#panel h2{font-size:22px}#panel small{display:block;margin-top:12px;font-size:13px;color:#b9c6bf}
+#fin{position:absolute;left:0;right:0;bottom:calc(var(--b) + 76px);text-align:center;padding:0 24px;opacity:0;transition:opacity 2s;pointer-events:none}#fin.on{opacity:1}#fin.on button{pointer-events:auto}#fin button{pointer-events:none}
+#fin h2{font-size:clamp(36px,10vw,60px);line-height:1;text-shadow:0 2px 26px #10242a,0 0 5px #10242a}#fin button{margin-top:18px;background:rgba(7,19,22,.75)}
+@media(prefers-reduced-motion:reduce){#rumbo.on{animation:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<section id="portada">
+  <h1>El pasillo que sueña</h1>
+  <p id="aviso">Suba el volumen y, si puede, use audífonos.</p>
+  <div id="carga"><i></i></div>
+  <div id="entradas"><button id="entrar" hidden>Entrar al sueño</button><button id="bVR" hidden>Entrar en VR</button><button id="bAR" hidden>Abrir en AR</button></div>
+  <p id="nota" hidden>Para vivirlo en VR o AR, abra esta misma dirección en su visor o en su teléfono.</p>
+</section>
+<div id="hud">
+  <div id="arriba"><button id="bSon" aria-pressed="true">Sonido</button><button id="bPan" hidden>Pantalla completa</button><button id="bMom" aria-expanded="false">Momentos</button><button id="bSalir">Salir</button></div>
+  <p id="linea" role="status"></p>
+  <svg id="rumbo" viewBox="0 0 46 46" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 9l14 14-14 14"/></svg>
+  <button id="tomar" hidden>Tomar el objeto</button>
+  <div id="fin"><h2>Portales de Leonora</h2><button id="otra">Volver a soñar</button></div>
+  <div id="andar"><button id="bAtr">Atrás</button><button id="bAde">Avanzar</button></div>
+  <div id="panel" hidden><h2>Ir a un momento</h2>
+    <button data-m="1">Umbral</button><button data-m="2">El pasillo observa</button><button data-m="3">El objeto</button><button data-m="4">El despertar</button><button data-m="5">El portal</button>
+    <button id="bCal">Calidad: automática</button><small id="medida"></small></div>
+</div>
+<script type="module" src="./sueno.js"></script>
+</body>
+</html>
