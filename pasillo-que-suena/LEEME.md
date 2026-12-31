@@ -3,32 +3,36 @@
 Sitio estático: no necesita instalación ni compilación. Three.js se carga desde internet (jsDelivr).
 Funciona en pantalla normal, en realidad virtual (VR) y en realidad aumentada (AR). Cada botón aparece solo en los dispositivos que lo permiten.
 
-## Subirlo a GitHub desde el navegador
-1. Descomprime `pasillo-que-suena-ar-vr.zip`. Queda una carpeta llamada `pasillo-que-suena` con `index.html`, `models` y `audios` directamente adentro.
-2. Abre la **página principal** de https://github.com/blenderingforconservation-maker/VRpasillofelino (no entres a la carpeta `pasillo-que-suena` que ya existe ahí, o volverá a quedar duplicada).
-3. **Add file > Upload files** y arrastra la carpeta completa `pasillo-que-suena`. El `index.html` de la raíz no se toca.
-4. Espera a que terminen de cargar los archivos y presiona **Commit changes**.
-5. En uno o dos minutos queda en
-   https://blenderingforconservation-maker.github.io/VRpasillofelino/pasillo-que-suena/
+## Dirección
+https://blenderingforconservation-maker.github.io/VRpasillofelino/pasillo-que-suena/
 
 Si no ves los cambios, recarga sin caché (Ctrl+Shift+R, o Cmd+Shift+R en Mac).
 No funciona con doble clic en `index.html`. VR y AR exigen además una dirección `https://`, como la de GitHub Pages.
 
 ## Cómo se usa
-**VR (Meta Quest u otro visor con navegador WebXR):** abre la dirección en el navegador del visor y elige **Entrar en VR**.
-- Palanca izquierda: caminar. Palanca derecha: girar por pasos.
-- Gatillo: tomar el objeto, que después viaja en tu mano. Al final, volver a empezar.
-- Botón B o Y: saltar al siguiente momento (útil para demostraciones).
-- Con las manos: pellizca para tomar; mantén el pellizco para caminar hacia donde miras.
+Toque **Abrir en AR** o **Entrar en VR**, acepte los permisos y diga **«Sueño del pasillo»**. Siempre hay una salida sin voz: el botón **Abrir sin voz** o el gatillo del control. Al terminar, **Volver a soñar** deja todo listo para el siguiente visitante.
 
-**AR en Android (Chrome, teléfono compatible con ARCore) o visor con cámaras:** elige **Abrir en AR**, apunta al piso y toca. Se abre un arco dorado de tamaño real; crúzalo caminando o con **Avanzar**. Cuando los muros se disuelven aparece tu propio espacio, con galaxias encima.
+El primer toque es obligatorio: los navegadores no permiten encender la cámara ni el micrófono sin él.
 
-**AR en iPhone:** mientras Safari no ofrezca WebXR, se usa la cámara de fondo y los sensores de giro. Acepta los dos permisos. Puedes mirar alrededor, pero el avance es con los botones: el teléfono no detecta tus pasos.
+| Equipo | Permisos | Quién reconoce la voz |
+|---|---|---|
+| Android, en Chrome | micrófono, y cámara o "realidad aumentada" | el servicio de voz de Google (necesita internet) |
+| iPhone, en Safari | movimiento, cámara, micrófono y reconocimiento de voz | el servicio de voz de Apple |
+| Meta Quest y otros visores | micrófono | un modelo dentro del navegador; se descarga una vez (unos 45 MB) y el audio no sale del visor |
+
+Si el permiso se negó por error: en Chrome, candado junto a la dirección > Permisos; en iPhone, Ajustes > Apps > Safari > Cámara / Micrófono.
+
+**VR:** palanca izquierda para caminar, derecha para girar, gatillo para tomar el objeto, B o Y para saltar al siguiente momento. Con las manos, pellizque para tomar y mantenga el pellizco para caminar.
+
+**AR en Android:** apunte al piso, espere el contorno del arco y diga la frase. Requiere "Servicios de Google Play para RA". Si la AR completa no abre, sigue sola con la cámara de fondo, y al salir la portada muestra un "Detalle técnico".
+
+**AR en iPhone:** cámara de fondo y sensores de giro; se avanza con los botones.
 
 ## Qué hay en cada archivo
 - `index.html` pantalla de inicio, botones y textos
 - `sueno.js` historia, cámara, materiales, objeto mágico, escultura y disolución de los muros
 - `inmersivo.js` VR y AR: controles, manos, arco, colocación en el piso, cámara de iPhone y letreros dentro del visor. Las medidas del arco son `ANCHO` y `RECTO`, al inicio
+- `voz.js` la frase que abre el portal, qué variantes acepta y el reconocimiento del teléfono; `voz-local.js` el reconocedor para visores
 - `hiedra.js` enredaderas: la lista "dónde vive" dice en qué parte del muro crece cada una
 - `jardin.js` el otro lado del portal: roca, castillo, árboles y esculturas provisionales (función `sil`)
 - `glsl.js`, `dibujos.js`, `sonido.js` efectos, texturas hechas por código y sonido

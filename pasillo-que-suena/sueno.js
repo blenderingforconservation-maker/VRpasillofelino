@@ -10,6 +10,7 @@ import {crearHiedra} from './hiedra.js';
 import {crearJardin} from './jardin.js';
 import {Sonido} from './sonido.js';
 import {Inmersivo,colorFinal} from './inmersivo.js';
+import {Voz,esIOS} from './voz.js';
 
 const $=i=>document.getElementById(i), V=(x,y,z)=>new THREE.Vector3(x,y,z), clamp=THREE.MathUtils.clamp, lerp=THREE.MathUtils.lerp;
 const suave=x=>x*x*(3-2*x), quieto=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -36,7 +37,7 @@ renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();$
 const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(70,1,.08,900);
 const pasillo=new THREE.Group(); scene.add(pasillo);
 const ojo=V(0,1.65,.6), ojoQ=new THREE.Quaternion(); // dónde está y hacia dónde ve el visitante, en cualquier modo
-const inm=new Inmersivo({renderer,scene,cam,movil,avisos:{inicio:alEntrar,listo:()=>{$('hud').classList.remove('colocando');umbral()},toque:alTocar,siguiente:()=>irA(momento%5+1),fin:alSalir}}); let puerta;
+const inm=new Inmersivo({renderer,scene,cam,movil,avisos:{inicio:alEntrar,listo:()=>{voz.parar();sonido.escuchando(false);$('oido').textContent='';$('hud').classList.remove('colocando');umbral()},toque:alTocar,siguiente:()=>irA(momento%5+1),fin:alSalir,escala:()=>montar()}}); let puerta;
 
 /* ---------- materiales encantados ---------- */
 const VERT_PARS='varying vec3 vW;uniform float uT,uAlien,uWake,uPuerta;uniform vec3 uChest;\n';
@@ -287,14 +288,16 @@ const FINAL={uniforms:{tDiffuse:U(null),uT:G.uT,uCong:U(0),uFlash:U(0),uNegro:U(
     c+=vec3(1.,.72,.34)*uFlash;c*=1.28;c=aces(c);c=pow(c,vec3(1./2.2));c=mix(c,c*c*(3.-2.*c),.22);
     c=mix(c,c*vec3(.94,1.01,1.03)+vec3(.006,.012,.014),1.-uCalido);c*=1.-dot(q,q)*.72;c*=1.-uNegro;c+=(fract(sin(dot(v+fract(uT),vec2(12.9898,78.233)))*43758.5453)-.5)*.018;gl_FragColor=vec4(c,1.);}`};
 let composer,bloom,final_; const NOM=['ligera','media','alta']; let calidad=self.__cal??(movil?1:2), manual=self.__cal!=null, ref2=0;
-function montar(){ const w=innerWidth,h=innerHeight,pr=Math.min(devicePixelRatio||1,[1,1.4,1.75][calidad]); renderer.setPixelRatio(pr); renderer.setSize(w,h);
+function montar(){ const w=innerWidth,h=innerHeight,conCam=inm.activo==='camara',pr=conCam?Math.min(devicePixelRatio||1,1.75)*inm.escala:Math.min(devicePixelRatio||1,[1,1.4,1.75][calidad]); renderer.setPixelRatio(pr); renderer.setSize(w,h);
+  if(!conCam)efectos(w,h,pr); // con la cámara de fondo no hay posproceso
+  cam.aspect=w/h; cam.fov=w<h?clamp(66+14*(h/w-1.2),68,80):60; cam.updateProjectionMatrix(); G.uPR.value=pr; G.uEsc.value=h*pr/(2*Math.tan(cam.fov*Math.PI/360));
+  $('bCal').textContent='Calidad: '+(manual?NOM[calidad]:'automática') }
+function efectos(w,h,pr){
   composer?.dispose(); composer?.renderTarget1.dispose(); composer?.renderTarget2.dispose(); bloom?.dispose();
   composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(w*pr,h*pr,{type:THREE.HalfFloatType,samples:[0,2,4][calidad]})); composer.setPixelRatio(pr); composer.setSize(w,h);
   composer.addPass(new RenderPass(scene,cam)); bloom=null; if(calidad>0){bloom=new UnrealBloomPass(new THREE.Vector2(w,h),.42,.62,.85);composer.addPass(bloom);}
   const v=final_?.uniforms; final_=new ShaderPass(FINAL); if(v)for(const k of['uCong','uFlash','uNegro','uCalido'])final_.uniforms[k].value=v[k].value; final_.uniforms.uT=G.uT; composer.addPass(final_);
-  const e=[.25,.34,.5][calidad]; rtR.setSize(Math.round(w*pr*e),Math.round(h*pr*e)); G.uReflOn.value=calidad>0?1:0;
-  cam.aspect=w/h; cam.fov=w<h?clamp(66+14*(h/w-1.2),68,80):60; cam.updateProjectionMatrix(); G.uPR.value=pr; G.uEsc.value=h*pr/(2*Math.tan(cam.fov*Math.PI/360));
-  $('bCal').textContent='Calidad: '+(manual?NOM[calidad]:'automática') }
+  const e=[.25,.34,.5][calidad]; rtR.setSize(Math.round(w*pr*e),Math.round(h*pr*e)); G.uReflOn.value=calidad>0?1:0 }
 addEventListener('resize',()=>{if(renderer.xr.isPresenting)return;clearTimeout(montar.t);montar.t=setTimeout(montar,120)});
 
 /* ---------- transiciones ---------- */
@@ -319,7 +322,7 @@ const ray=new THREE.Raycaster(), esf=new THREE.Sphere(V(0,0,0),.85);
 function tocar(x,y){ if(estado!=='busca')return; ray.setFromCamera(new THREE.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam); if(apunta(ray.ray))tomar() }
 const apunta=r=>{esf.center.copy(giro.position);return r.intersectsSphere(esf)&&yo.p.distanceTo(giro.position)<14};
 // gatillo, pellizco o toque en pantalla dentro de VR y AR
-function alTocar(rayo,pantalla){ if(estado==='busca'){if(apunta(rayo)||!pantalla&&yo.p.distanceTo(giro.position)<4.6)tomar()}else if(terminado&&!pantalla)irA(1) }
+function alTocar(rayo,pantalla){ if(estado==='busca'){if(apunta(rayo)||!pantalla&&yo.p.distanceTo(giro.position)<4.6)tomar()}else if(terminado&&!pantalla)esperarFrase() }
 const mapa={ArrowUp:'w',w:'w',W:'w',ArrowDown:'s',s:'s',S:'s',a:'a',A:'a',ArrowLeft:'a',d:'d',D:'d',ArrowRight:'d'};
 addEventListener('keydown',e=>{if(mapa[e.key]){tecla[mapa[e.key]]=1;e.preventDefault()}if((e.key==='e'||e.key==='E')&&!$('tomar').hidden)tomar()});
 addEventListener('keyup',e=>{if(mapa[e.key])tecla[mapa[e.key]]=0});addEventListener('blur',()=>{for(const k in tecla)tecla[k]=0});
@@ -337,7 +340,7 @@ function limpiar(){terminado=false;tw.clear();sombraHiedra(true);citas=[];guia=n
   bandada.visible=false;lago.visible=false;velo.visible=true;F().uCong.value=F().uFlash.value=F().uCalido.value=0;luz=1;faro.intensity=corazon.intensity=0;hojaI.rotation.y=hojaD.rotation.y=0;giro.position.copy(OBJETO);giro.visible=true;pasillo.visible=true;$('fin').classList.remove('on');$('tomar').hidden=true;conFrase=false;decir('')}
 function poner(x,z,yaw=0,pitch=.03){yo.p.set(x,1.65,z);yo.v.set(0,0,0);yo.yaw=yo.yawT=yaw;yo.pitch=yo.pitchT=pitch;if(inm.activo){inm.colocar(x,z,yaw);yo.p.copy(inm.ojo)}}
 function umbral(){momento=1;limpiar(); if(inm.yaEnPiso)inm.yaEnPiso=false; else poner(0,inm.ar?(innerWidth<innerHeight?3.8:2.6):.6,0,.12);G.uReveal.value=-4;F().uNegro.value=1;a(F().uNegro,'value',0,2.5);a(G.uReveal,'value',62,10,.8,x=>x*x*.4+x*.6);a(yo,'pitchT',.03,5,3);sonido.ambiente(0);sonido.soplo(9);ir('explora');
-  luego(5.5,()=>decir(!inm.activo?'Mantenga presionado «Avanzar» y deslice para mirar':inm.conHud?'Cruce el arco: camine o presione «Avanzar»':(inm.ar?'Cruce el arco. ':'')+'Avance con la palanca, o sostenga el gesto de pellizco',7))}
+  luego(5.5,()=>decir(!inm.activo?'Mantenga presionado «Avanzar» y deslice para mirar':inm.activo==='camara'?'Cruce el arco: mantenga presionado «Avanzar»':inm.conHud?'Cruce el arco: camine o presione «Avanzar»':(inm.ar?'Cruce el arco. ':'')+'Avance con la palanca, o sostenga el gesto de pellizco',7))}
 function observa(){ir('busca');conFrase=true;sonido.voz('intro');sonido.ambiente(1);bandada.visible=true;bandada.u.uDesde.value=yo.p.z;bandada.u.uVuelo.value=0;a(bandada.u.uVuelo,'value',9.5,9.5,0,x=>x);luego(10,()=>bandada.visible=false);luego(15.5,()=>estado==='busca'&&decir('Siga la luz hasta el objeto dorado',5))}
 function tomar(){if(estado!=='busca')return;ir('congelado');$('tomar').hidden=true;decir('');sonido.campanas();sonido.voz('pickup',.9);sonido.ambiente(2);navigator.vibrate?.(40);
   a({get l(){return luz},set l(v){luz=v}},'l',.03,1.2);a(G.uConst,'value',1,1.8,.3);a(F().uCong,'value',1,1.6);a(F().uFlash,'value',.22,.18);a(F().uFlash,'value',0,1.2,.2);
@@ -356,7 +359,7 @@ function abrir(){ir('abre');lago.visible=true;sonido.ambiente(4);sonido.piedra(9
 function reja(){ir('portal');velo.visible=false;sonido.reja();a(G.uPuerta,'value',1,6,.6);a(hojaI.rotation,'y',1.75,6.5,.4);a(hojaD.rotation,'y',-1.75,6.5,.7);
   if(guia||tEstado<1){guia={fija:false,p:V(1.5,1.65,-29.5),yaw:0.04,pitch:.10,k:.62};}
   a(G.uMoon.value,'y',.30,10);luego(6,()=>decir('La reja se abrió. Crúcela',7))}
-function cruzar(){ir('jardin');G.uDentro.value=1;sonido.ambiente(5);sonido.acorde();a(F().uCalido,'value',1,3);a(F().uFlash,'value',.35,.12);a(F().uFlash,'value',0,2.4,.13);decir('');luego(16,()=>{terminado=true;if(inm.activo&&!inm.conHud)decir('Portales de Leonora\nToque el gatillo para volver a soñar',0);$('fin').classList.add('on');$('andar').style.opacity=.55})}
+function cruzar(){ir('jardin');G.uDentro.value=1;sonido.ambiente(5);sonido.acorde();a(F().uCalido,'value',1,3);a(F().uFlash,'value',.35,.12);a(F().uFlash,'value',0,2.4,.13);decir('');luego(16,()=>{terminado=true;if(inm.activo&&!inm.conHud)decir('Portales de Leonora\nApriete el gatillo para volver a soñar',0);$('fin').classList.add('on');$('andar').style.opacity=.55})}
 function irA(n){sonido.iniciar();umbral();$('andar').style.opacity='';momento=n;if(n===1)return;tw.clear();citas=[];sonido.callar();F().uNegro.value=.9;a(F().uNegro,'value',0,1.2);G.uReveal.value=62;
   if(n===2){poner(.3,-13);G.uFar.value=-13}
   if(n===3){poner(.4,-29.6,-.12);G.uFar.value=-30;ir('busca');conFrase=true;sonido.ambiente(1)}
@@ -411,21 +414,43 @@ function dibujar(){ renderer.info.reset(); nCuadro++; G.uPR.value=renderer.getPi
   const f=F(); colorFinal.u.uGrado.value.set(f.uCong.value,f.uFlash.value,f.uNegro.value,f.uCalido.value); const c0=renderer.xr.isPresenting&&renderer.xr.getCamera().cameras[0]; if(c0?.viewport?.w){G.uPR.value=1;G.uEsc.value=c0.viewport.w*c0.projectionMatrix.elements[5]/2}
   renderer.setRenderTarget(null); renderer.render(inm.puesto?scene:inm.previa,cam) }
 function cuadro(ahora,xr){ const ms=ahora-ant;ant=ahora; if(document.hidden&&!inm.activo)return; const dt=Math.max(0,Math.min(.05,ms/1000))*(self.__vel||1); if(!inm.activo||inm.pose(xr,dt))simular(dt); dibujar();
-  if(ms<400)muestras.push(ms); if(muestras.length>=80){const m=[...muestras].sort((x,y)=>x-y)[48];cps=Math.round(1000/m);muestras=[];
-    if(!manual&&!inm.activo&&calidad>0&&m>31&&reloj>5){calidad--;montar()} $('medida').textContent=`${cps} cuadros por segundo · calidad ${NOM[calidad]} · ${renderer.info.render.calls} trazos`} }
+  if(ms<400)muestras.push(ms); if(muestras.length>=80){const m=[...muestras].sort((x,y)=>x-y)[48];cps=Math.round(1000/m);muestras=[];if(inm.puesto)inm.ajustar(m);
+    if(!manual&&!inm.activo&&calidad>0&&m>31&&reloj>5){calidad--;montar()} $('medida').textContent=`${cps} cuadros por segundo · ${inm.activo?'resolución '+Math.round(inm.escala*100)+'%':'calidad '+NOM[calidad]} · ${renderer.info.render.calls} trazos`} }
 
 /* ---------- arranque ---------- */
 $('entrar').onclick=()=>{sonido.iniciar();$('portada').classList.add('fuera');$('hud').classList.add('on');umbral()};
 // los botones de VR y AR solo aparecen donde el dispositivo los permite
-async function ofrecer(){ const d=await Inmersivo.disponibles(movil); $('bVR').hidden=!d.vr; $('bAR').hidden=!d.ar; $('nota').hidden=d.vr||!!d.ar;
+async function ofrecer(){ const d=await Inmersivo.disponibles(movil); $('bVR').hidden=!d.vr; $('bAR').hidden=!d.ar; if(d.vr||d.ar)nota('Use la cámara y el micrófono: el portal se abre al decir «sueño del pasillo». Esta página no graba ni guarda imagen ni voz.'); else $('nota').hidden=false;
   $('bVR').onclick=()=>pedir('vr'); $('bAR').onclick=()=>pedir(d.ar) }
-async function pedir(tipo){ sonido.iniciar(); try{await inm.entrar(tipo)}catch(e){console.warn(e);$('aviso').textContent=e?.name==='NotAllowedError'?'Hace falta el permiso para abrir este modo. Vuelva a intentarlo y acepte.':'Este dispositivo no pudo abrir ese modo. Puede entrar sin él.'} }
-function alEntrar(tipo){ G.uAR.value=tipo==='vr'?0:1; document.body.classList.toggle('conCamara',tipo==='camara'); $('portada').classList.add('fuera'); $('hud').classList.add('on','inm'); $('hud').classList.toggle('colocando',tipo==='ar'); $('panel').hidden=true; ant=performance.now();
-  if(tipo==='ar')decir('Mire hacia el piso y toque para abrir el portal',0) }
-function alSalir(){ G.uAR.value=0; document.body.classList.remove('conCamara'); $('hud').classList.remove('on','inm','colocando'); $('portada').classList.remove('fuera'); limpiar(); sonido.ambiente(0); ir('portada'); poner(0,.6); G.uReveal.value=-4; F().uNegro.value=0; montar(); setTimeout(()=>{if(!inm.activo)montar()},300) }
+const nota=t=>{$('nota').textContent=t;$('nota').hidden=!t};
+async function pedir(tipo){ sonido.iniciar(); const b=$(tipo==='vr'?'bVR':'bAR'); voz.preparar();
+  // el micrófono se pide antes de entrar; si el permiso tardó, el navegador exige un segundo toque
+  if(!esIOS&&!await voz.permiso()){b.textContent='Listo: toque otra vez';b.classList.add('otra');return}
+  b.classList.remove('otra'); b.textContent=tipo==='vr'?'Entrar en VR':'Abrir en AR'; nota('');
+  try{await inm.entrar(tipo)}
+  catch(e){ console.warn(e); const d=`${tipo}: ${e?.name||''} ${e?.message||e}`.slice(0,140);
+    if(tipo==='ar'&&movil&&!inm.visor)return conCamara(d);
+    $('aviso').textContent=e?.name==='NotAllowedError'?'Falta el permiso de cámara. Actívelo en los ajustes del navegador para esta página y vuelva a intentarlo.':'Este dispositivo no pudo abrir ese modo. Puede entrar sin él.'; nota('Detalle técnico: '+d) } }
+// si la realidad aumentada completa no abre en un teléfono, sigue con la cámara de fondo
+async function conCamara(d){ try{await inm.entrar('camara');nota('Detalle técnico: '+d)}catch(e){$('aviso').textContent=e?.name==='NotAllowedError'?'Falta el permiso de cámara. Actívelo en los ajustes del navegador para esta página y vuelva a intentarlo.':'No se pudo abrir la cámara de este teléfono.';nota(`Detalle técnico: ${d} | ${e?.name} ${e?.message||''}`)} }
+/* ---------- la frase que abre el portal ---------- */
+const voz=new Voz({alOir:()=>{navigator.vibrate?.(60);$('oido').textContent='';inm.abrir()||luego2()},alEstado:(e,t)=>{ const o=$('oido'); o.dataset.e=e; if(inm.puesto||!inm.activo)return;
+  const pide=(inm.activo==='ar'?'Apunte al piso y diga:\n':'Diga:\n')+'«Sueño del pasillo»', sin=inm.conHud?'':'\no apriete el gatillo';
+  if(e==='negada'||e==='falla'){o.textContent=e==='negada'?'Sin permiso de micrófono':'La voz no está disponible en este aparato';decir(inm.conHud?'Toque «Abrir sin voz»':'Apriete el gatillo para abrir el portal',0);$('bReintenta').hidden=e!=='negada'}
+  else if(e==='prepara'){o.textContent='Preparando la voz…';decir(inm.conHud?'Preparando la voz…':'Preparando la voz…\no apriete el gatillo',0)}
+  else{ $('bReintenta').hidden=true; o.textContent=t?`Oí: «${t.slice(-60)}»`:'Escuchando…'; if(e==='escucha'||!t)decir(pide+sin,0) } }});
+const luego2=()=>setTimeout(()=>{if(inm.activo&&!inm.puesto&&!inm.abrir())luego2()},200); // dijo la frase antes de que apareciera el arco
+function esperarFrase(){ if(!inm.activo)return irA(1); voz.parar(); limpiar(); ir('portada'); G.uReveal.value=-4; inm.esperar(); $('fin').classList.remove('on'); $('andar').style.opacity=''; $('panel').hidden=true; $('hud').classList.add('colocando'); $('bReintenta').hidden=true; sonido.ambiente(0); sonido.escuchando(true); decir('Diga:\n«Sueño del pasillo»',0); voz.escuchar(sonido.c) }
+$('bAbrir').onclick=()=>{inm.abrir()||luego2()}; $('bReintenta').onclick=()=>{voz.negada=false;voz.parar();sonido.escuchando(true);voz.escuchar(sonido.c)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!inm.sesion)voz.parar();else if(!document.hidden&&inm.activo&&!inm.puesto&&!voz.activa&&!voz.negada)voz.escuchar(sonido.c)});
+function alEntrar(tipo){ G.uAR.value=tipo==='vr'?0:1; document.body.classList.toggle('conCamara',tipo==='camara'); $('portada').classList.add('fuera'); $('hud').classList.add('on','inm'); ant=performance.now(); muestras=[]; if(tipo==='camara')montar(); esperarFrase();
+  // si la sesión abrió pero el teléfono no entrega imagen ni posición, no se deja al visitante en negro
+  clearTimeout(alEntrar.t); if(tipo==='ar'){ alEntrar.t=setTimeout(()=>{ if(inm.activo!=='ar'||inm.huboPose)return; decir('Mueva el teléfono despacio para reconocer el lugar',0);
+    alEntrar.t=setTimeout(()=>{if(inm.activo!=='ar'||inm.huboPose||inm.visor)return; const s=inm.sesion; s?.addEventListener('end',()=>setTimeout(()=>conCamara('ar: sin posición tras 12 s'),200)); inm.salir()},7000) },5000) } }
+function alSalir(){ clearTimeout(alEntrar.t); voz.parar(); sonido.escuchando(false); $('oido').textContent=''; G.uAR.value=0; muestras=[]; document.body.classList.remove('conCamara'); $('hud').classList.remove('on','inm','colocando'); $('portada').classList.remove('fuera'); limpiar(); sonido.ambiente(0); ir('portada'); poner(0,.6); G.uReveal.value=-4; F().uNegro.value=0; montar(); setTimeout(()=>{if(!inm.activo)montar()},300) }
 $('bSalir').onclick=()=>inm.salir();
 $('hud').querySelectorAll('button,#panel').forEach(b=>b.addEventListener('beforexrselect',e=>e.preventDefault())); // un botón no cuenta también como toque en el lugar
-$('otra').onclick=()=>irA(1); $('tomar').onclick=tomar;
+$('otra').onclick=()=>inm.activo?esperarFrase():irA(1); $('tomar').onclick=tomar;
 $('bSon').onclick=e=>{const s=sonido.alternar();e.currentTarget.textContent=s?'Sonido':'Sin sonido';e.currentTarget.setAttribute('aria-pressed',s)};
 if(document.fullscreenEnabled&&movil){$('bPan').hidden=false;$('bPan').textContent='Ampliar';$('bPan').onclick=()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{$('bPan').hidden=true})}}
 $('bMom').onclick=e=>{const p=$('panel');p.hidden=!p.hidden;e.currentTarget.setAttribute('aria-expanded',!p.hidden)};
@@ -435,4 +460,4 @@ montar();
 cargar().then(()=>{limpiar();G.uReveal.value=62;poner(0,.6);renderer.shadowMap.needsUpdate=true;velo.visible=false;jardin.grupo.visible=true;lago.visible=true;simular(.016);dibujar();velo.visible=true;limpiar();G.uReveal.value=-4;
   $('carga').firstChild.style.width='100%';$('entrar').hidden=false;$('carga').hidden=true;self.__listo=true;ant=performance.now();renderer.setAnimationLoop(cuadro);ofrecer()})
  .catch(e=>{console.error(e);$('aviso').textContent='No se pudo cargar la experiencia. Revise su conexión y recargue la página.'});
-if(self.__prueba)self.__s={inm,pedir,ojo,G,yo,irA,poner,tomar,simular,dibujar,estado:()=>estado,cam,get hojas(){return [hiedra.userData.hojas,hiedra.children[1].geometry.index.count/3]},info:()=>renderer.info.render,set guia(v){guia=v}};
+if(self.__prueba)self.__s={voz,inm,pedir,ojo,G,yo,irA,poner,tomar,simular,dibujar,estado:()=>estado,cam,get hojas(){return [hiedra.userData.hojas,hiedra.children[1].geometry.index.count/3]},info:()=>renderer.info.render,set guia(v){guia=v}};
