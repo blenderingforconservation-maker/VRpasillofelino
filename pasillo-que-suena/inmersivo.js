@@ -46,15 +46,18 @@ export class Inmersivo{
       if(tipo==='camara')await this.abrirCamara();
       else{ const o={requiredFeatures:['local-floor'],optionalFeatures:['hand-tracking']};
         if(tipo==='ar'){o.optionalFeatures.push('hit-test','dom-overlay');o.domOverlay={root:$('hud')}}
-        this.renderer.xr.setFramebufferScaleFactor(tipo==='vr'&&this.movil?.85:1);
+        this.renderer.xr.setFramebufferScaleFactor(this.movil?.85:1);
         const s=await navigator.xr.requestSession('immersive-'+tipo,o); this.sesion=s; await this.renderer.xr.setSession(s);
         if(tipo==='ar'&&s.requestHitTestSource)s.requestReferenceSpace('viewer').then(v=>s.requestHitTestSource({space:v})).then(h=>this.sonda=h).catch(()=>{}) }
-      this.activo=tipo; this.puesto=false; this.t=0; this.ultima=null; this.sostiene=null; this.rig.position.set(0,0,0); this.rig.rotation.set(0,0,0); colorFinal.u.uInm.value=1; this.renderer.setClearColor(0,tipo==='vr'?1:0); this.avisos.inicio(tipo);
+      this.activo=tipo; this.puesto=false; this.t=0; this.escala=1; this.ultima=null; this.sostiene=null; this.rig.position.set(0,0,0); this.rig.rotation.set(0,0,0); colorFinal.u.uInm.value=1; this.renderer.setClearColor(0,tipo==='vr'?1:0); this.avisos.inicio(tipo);
     }catch(e){ this.sesion?.end?.().catch(()=>{}); this.sesion=null; throw e }finally{this.pidiendo=false} }
+  // si el aparato no alcanza la fluidez necesaria, baja la resolución por pasos (ms: duración típica de un cuadro)
+  ajustar(ms){ if(ms<(this.activo==='vr'?17:38)||this.escala<.56)return; this.escala*=.86; if(this.activo==='camara')this.avisos.escala() }
   salir(){ if(this.activo==='camara')this.terminar(); else this.sesion?.end() }
-  terminar(){ if(!this.activo)return; this.sonda=null; this.sesion=null; this.activo=null; this.puesto=false; this.texto(''); this.video?.srcObject?.getTracks().forEach(t=>t.stop()); this.video?.remove(); this.video=null;
+  terminar(){ if(!this.activo)return; this.sonda=null; this.sesion=null; this.activo=null; this.puesto=false; this.texto(''); this.video?.srcObject?.getTracks().forEach(t=>t.stop()); this.vigilia?.release().catch(()=>{}); this.vigilia=null; this.video?.remove(); this.video=null;
     removeEventListener('deviceorientation',this.oir); this.rig.position.set(0,0,0); this.rig.rotation.set(0,0,0); this.palanca.ade=this.palanca.lat=0; colorFinal.u.uInm.value=0; this.renderer.setClearColor(0,1); this.avisos.fin() }
   async abrirCamara(){ // iPhone pide los dos permisos, y el de los sensores tiene que ir primero
+    navigator.wakeLock?.request('screen').then(w=>{if(this.activo==='camara'||this.pidiendo)this.vigilia=w;else w.release()}).catch(()=>{}); // que la pantalla no se apague mientras se mira alrededor
     this.sensor=null; const D=window.DeviceOrientationEvent; if(D?.requestPermission)await D.requestPermission().catch(()=>{});
     const f=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
     const v=this.video=document.createElement('video'); Object.assign(v,{muted:true,playsInline:true,autoplay:true,id:'camara',srcObject:f}); v.setAttribute('playsinline',''); document.body.prepend(v); await v.play().catch(()=>{});
@@ -93,6 +96,7 @@ export class Inmersivo{
     if(this.activo==='camara'){ c.position.set(0,OJOS,0); if(this.sensor)c.quaternion.slerp(this.sensor,1-Math.exp(-dt*22)); else c.quaternion.setFromEuler(new THREE.Euler(this.inclina,0,0)); this.sincronizar();
       if(!this.puesto&&(this.sensor||this.t>1)){if(this.sensor)c.quaternion.copy(this.sensor);this.sincronizar();this.comenzar()} }
     else{ const e=this.renderer.xr.getReferenceSpace(), p=cuadro&&e&&cuadro.getViewerPose(e); if(!p){this.sincronizar();return this.puesto}
+      if(this.escala<1)for(const v of p.views)v.requestViewportScale?.(this.escala);
       c.position.copy(p.transform.position); c.quaternion.copy(p.transform.orientation); this.sincronizar(); this.leerMandos();
       if(!this.puesto){ if(this.activo==='vr')this.comenzar(); else this.buscarPiso(cuadro,e) } }
     this.moverLetrero(dt); return this.puesto }

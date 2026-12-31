@@ -4,7 +4,7 @@ const ACORDES=[[38,45,50,57,64],[38,45,53,57,64],[36,48,55,62,71],[41,48,55,60,6
 export class Sonido{
   constructor(){this.buf={};this.crudo={};this.on=true;this.m=0;this.cron=0;this.lat=0}
   async cargar(traer){await Promise.all([['intro','intro'],['pickup','objeto-magico'],['awaken','audio_escultura']].map(async([k,f])=>{try{this.crudo[k]=await traer(`audios/${f}.mp3`)}catch(e){console.warn('audio',f,e)}}))}
-  iniciar(){ if(this.c){this.c.resume();return} const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const c=this.c=new C();c.resume();
+  iniciar(){ if(this.c){this.c.resume();return} const C=window.AudioContext||window.webkitAudioContext;if(!C)return;try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{} /* iPhone: que suene aunque esté en silencio */ const c=this.c=new C();c.resume();
     this.sal=c.createGain();this.sal.gain.value=this.on?1:0;const co=c.createDynamicsCompressor();this.sal.connect(co).connect(c.destination);
     const n=c.sampleRate*3.6|0,ir=c.createBuffer(2,n,c.sampleRate);for(let k=0;k<2;k++){const d=ir.getChannelData(k);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**2.6}
     this.rev=c.createConvolver();this.rev.buffer=ir;const rg=c.createGain();rg.gain.value=.55;this.rev.connect(rg).connect(this.sal);
