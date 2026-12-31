@@ -77,7 +77,7 @@ export class Inmersivo{
     c.addEventListener('disconnected',()=>{m.fuente=null;raya.visible=false;if(this.sostiene===m)this.sostiene=null;if(this.ultima===m)this.ultima=null});
     c.addEventListener('selectstart',e=>{m.fuente=e.data||m.fuente;this.sostiene=m;this.desde=this.t}); c.addEventListener('selectend',()=>{if(this.sostiene===m)this.sostiene=null});
     c.addEventListener('select',()=>{ if(!this.activo)return; if(!this.puesto){if(!this.conHud)this.abrir();return} if(this.t-this.desde>.45)return;
-      this.ultima=m; const q=new THREE.Quaternion().setFromRotationMatrix(c.matrixWorld); this.avisos.toque(new THREE.Ray(V().setFromMatrixPosition(c.matrixWorld),V(0,0,-1).applyQuaternion(q)),m.fuente?.targetRayMode==='screen') }) }
+      this.ultima=m; const q=new THREE.Quaternion().setFromRotationMatrix(c.matrixWorld); this.avisos.toque(new THREE.Ray(V().setFromMatrixPosition(c.matrixWorld),V(0,0,-1).applyQuaternion(q)),this.ar&&m.fuente?.targetRayMode==='screen') }) }
   // punto donde flota el objeto cuando se lleva en la mano; null si no hay control ni mano
   mano(v){ const vale=m=>m?.fuente&&m.fuente.targetRayMode==='tracked-pointer', m=vale(this.ultima)?this.ultima:this.mandos.find(vale); return m?v.set(0,.17,-.16).applyMatrix4(m.c.matrixWorld):null }
   leerMandos(){ const p=this.palanca; p.ade=p.lat=0; if(!this.sesion)return; let giro=0; const z=x=>Math.abs(x)>.18?x:0;
@@ -106,7 +106,7 @@ export class Inmersivo{
     this.moverLetrero(dt); return this.puesto }
   // VR y cámara: el contorno del arco espera frente al visitante hasta que diga la frase
   adelante(){ const d=this.activo==='camara'&&innerWidth<innerHeight?3.8:2.6,y=this.yaw,o=this.ojo,p=V(o.x-Math.sin(y)*d,-this.alto,o.z-Math.cos(y)*d); this.situar(p) }
-  situar(p){ const m=this.marca,h=this.ojo; if(m.visible)m.position.lerp(p,.2);else m.position.copy(p); m.rotation.y=Math.atan2(h.x-m.position.x,h.z-m.position.z); m.visible=true; this.brillo.opacity=.6+.35*Math.sin(this.t*2.6); this.previa.add(this.cartel) }
+  situar(p){ const m=this.marca,h=this.ojo; if(m.visible)m.position.lerp(p,.2);else m.position.copy(p); m.rotation.y=Math.atan2(h.x-m.position.x,h.z-m.position.z); m.visible=true; this.brillo.opacity=.78+.2*Math.sin(this.t*2.6); this.previa.add(this.cartel) }
   abrir(){ if(!this.activo||this.puesto||!this.marca.visible)return false; if(this.activo==='ar')this.fijar(); else{this.marca.visible=false;this.comenzar()} return true }
   esperar(){ this.puesto=false; this.marca.visible=false; this.rig.position.set(0,0,0); this.rig.rotation.set(0,0,0) }
   comenzar(){ this.puesto=true; this.scene.add(this.cartel); this.avisos.listo() }
@@ -119,7 +119,7 @@ export class Inmersivo{
     this.situar(p) }
   fijar(){ const p=this.marca.position.clone(), a=-this.marca.rotation.y; this.marca.visible=false; this.rig.rotation.y=a; p.applyAxisAngle(ARRIBA,a); this.rig.position.set(-p.x,PISO-p.y,-p.z); this.sincronizar(); this.yaEnPiso=true; this.comenzar() }
   guiaPiso(){ const g=this.marca=new THREE.Group(), m=this.brillo=new THREE.MeshBasicMaterial({color:0xe9c477,transparent:true,opacity:.85,side:THREE.DoubleSide});
-    g.add(new THREE.Mesh(new THREE.RingGeometry(.30,.33,48).rotateX(-Math.PI/2),m),new THREE.Mesh(new THREE.RingGeometry(.10,.115,32).rotateX(-Math.PI/2),m),new THREE.Mesh(new THREE.TubeGeometry(arco(ANCHO),90,.014,6),m)); g.visible=false; this.previa.add(g) }
+    g.add(new THREE.Mesh(new THREE.RingGeometry(.28,.33,48).rotateX(-Math.PI/2),m),new THREE.Mesh(new THREE.RingGeometry(.10,.115,32).rotateX(-Math.PI/2),m),new THREE.Mesh(new THREE.TubeGeometry(arco(ANCHO),90,.028,8),m)); g.visible=false; this.previa.add(g) }
   // el arco dorado y la "pared" invisible que oculta el pasillo a quien lo mira desde fuera
   puerta(materialOro){ const g=new THREE.Group(), s=new THREE.Shape([[-40,-30],[40,-30],[40,40],[-40,40]].map(p=>new THREE.Vector2(...p)));
     const h=new THREE.Path(); h.moveTo(-ANCHO,PISO-.02); h.lineTo(ANCHO,PISO-.02); h.lineTo(ANCHO,PISO+RECTO); h.absarc(0,PISO+RECTO,ANCHO,0,Math.PI,false); h.closePath(); s.holes.push(h);

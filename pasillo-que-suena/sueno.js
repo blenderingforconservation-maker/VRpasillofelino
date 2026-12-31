@@ -9,7 +9,7 @@ import {texRuido,texRoca,texSiluetas} from './dibujos.js';
 import {crearHiedra} from './hiedra.js';
 import {crearJardin} from './jardin.js';
 import {Sonido} from './sonido.js';
-import {Inmersivo,colorFinal} from './inmersivo.js';
+import {Inmersivo,colorFinal} from './inmersivo.js?v=5';
 import {Voz,esIOS} from './voz.js';
 
 const $=i=>document.getElementById(i), V=(x,y,z)=>new THREE.Vector3(x,y,z), clamp=THREE.MathUtils.clamp, lerp=THREE.MathUtils.lerp;
@@ -340,7 +340,7 @@ function limpiar(){terminado=false;tw.clear();sombraHiedra(true);citas=[];guia=n
   bandada.visible=false;lago.visible=false;velo.visible=true;F().uCong.value=F().uFlash.value=F().uCalido.value=0;luz=1;faro.intensity=corazon.intensity=0;hojaI.rotation.y=hojaD.rotation.y=0;giro.position.copy(OBJETO);giro.visible=true;pasillo.visible=true;$('fin').classList.remove('on');$('tomar').hidden=true;conFrase=false;decir('')}
 function poner(x,z,yaw=0,pitch=.03){yo.p.set(x,1.65,z);yo.v.set(0,0,0);yo.yaw=yo.yawT=yaw;yo.pitch=yo.pitchT=pitch;if(inm.activo){inm.colocar(x,z,yaw);yo.p.copy(inm.ojo)}}
 function umbral(){momento=1;limpiar(); if(inm.yaEnPiso)inm.yaEnPiso=false; else poner(0,inm.ar?(innerWidth<innerHeight?3.8:2.6):.6,0,.12);G.uReveal.value=-4;F().uNegro.value=1;a(F().uNegro,'value',0,2.5);a(G.uReveal,'value',62,10,.8,x=>x*x*.4+x*.6);a(yo,'pitchT',.03,5,3);sonido.ambiente(0);sonido.soplo(9);ir('explora');
-  luego(5.5,()=>decir(!inm.activo?'Mantenga presionado «Avanzar» y deslice para mirar':inm.activo==='camara'?'Cruce el arco: mantenga presionado «Avanzar»':inm.conHud?'Cruce el arco: camine o presione «Avanzar»':(inm.ar?'Cruce el arco. ':'')+'Avance con la palanca, o sostenga el gesto de pellizco',7))}
+  luego(5.5,()=>decir(!inm.activo?'Mantenga presionado «Avanzar» y deslice para mirar':inm.activo==='camara'?'Cruce el arco: mantenga presionado «Avanzar»':inm.conHud?'Cruce el arco: camine o presione «Avanzar»':(inm.ar?'Cruce el arco. ':'')+(movil&&!inm.visor?'Mantenga el dedo en la pantalla para avanzar':'Avance con la palanca, o sostenga el gesto de pellizco'),7))}
 function observa(){ir('busca');conFrase=true;sonido.voz('intro');sonido.ambiente(1);bandada.visible=true;bandada.u.uDesde.value=yo.p.z;bandada.u.uVuelo.value=0;a(bandada.u.uVuelo,'value',9.5,9.5,0,x=>x);luego(10,()=>bandada.visible=false);luego(15.5,()=>estado==='busca'&&decir('Siga la luz hasta el objeto dorado',5))}
 function tomar(){if(estado!=='busca')return;ir('congelado');$('tomar').hidden=true;decir('');sonido.campanas();sonido.voz('pickup',.9);sonido.ambiente(2);navigator.vibrate?.(40);
   a({get l(){return luz},set l(v){luz=v}},'l',.03,1.2);a(G.uConst,'value',1,1.8,.3);a(F().uCong,'value',1,1.6);a(F().uFlash,'value',.22,.18);a(F().uFlash,'value',0,1.2,.2);
@@ -359,7 +359,7 @@ function abrir(){ir('abre');lago.visible=true;sonido.ambiente(4);sonido.piedra(9
 function reja(){ir('portal');velo.visible=false;sonido.reja();a(G.uPuerta,'value',1,6,.6);a(hojaI.rotation,'y',1.75,6.5,.4);a(hojaD.rotation,'y',-1.75,6.5,.7);
   if(guia||tEstado<1){guia={fija:false,p:V(1.5,1.65,-29.5),yaw:0.04,pitch:.10,k:.62};}
   a(G.uMoon.value,'y',.30,10);luego(6,()=>decir('La reja se abrió. Crúcela',7))}
-function cruzar(){ir('jardin');G.uDentro.value=1;sonido.ambiente(5);sonido.acorde();a(F().uCalido,'value',1,3);a(F().uFlash,'value',.35,.12);a(F().uFlash,'value',0,2.4,.13);decir('');luego(16,()=>{terminado=true;if(inm.activo&&!inm.conHud)decir('Portales de Leonora\nApriete el gatillo para volver a soñar',0);$('fin').classList.add('on');$('andar').style.opacity=.55})}
+function cruzar(){ir('jardin');G.uDentro.value=1;sonido.ambiente(5);sonido.acorde();a(F().uCalido,'value',1,3);a(F().uFlash,'value',.35,.12);a(F().uFlash,'value',0,2.4,.13);decir('');luego(16,()=>{terminado=true;if(inm.activo&&!inm.conHud)decir('Portales de Leonora\n'+gatillo('A')+' para volver a soñar',0);$('fin').classList.add('on');$('andar').style.opacity=.55})}
 function irA(n){sonido.iniciar();umbral();$('andar').style.opacity='';momento=n;if(n===1)return;tw.clear();citas=[];sonido.callar();F().uNegro.value=.9;a(F().uNegro,'value',0,1.2);G.uReveal.value=62;
   if(n===2){poner(.3,-13);G.uFar.value=-13}
   if(n===3){poner(.4,-29.6,-.12);G.uFar.value=-30;ir('busca');conFrase=true;sonido.ambiente(1)}
@@ -412,7 +412,8 @@ function dibujar(){ renderer.info.reset(); nCuadro++; G.uPR.value=renderer.getPi
   cielo.position.copy(ojo);
   if(!inm.activo){composer.render();return}
   const f=F(); colorFinal.u.uGrado.value.set(f.uCong.value,f.uFlash.value,f.uNegro.value,f.uCalido.value); const c0=renderer.xr.isPresenting&&renderer.xr.getCamera().cameras[0]; if(c0?.viewport?.w){G.uPR.value=1;G.uEsc.value=c0.viewport.w*c0.projectionMatrix.elements[5]/2}
-  renderer.setRenderTarget(null); renderer.render(inm.puesto?scene:inm.previa,cam) }
+  // dentro de una sesión, three ya dejó lista la pantalla del aparato: no hay que cambiar el destino del dibujo
+  renderer.render(inm.puesto?scene:inm.previa,cam) }
 function cuadro(ahora,xr){ const ms=ahora-ant;ant=ahora; if(document.hidden&&!inm.activo)return; const dt=Math.max(0,Math.min(.05,ms/1000))*(self.__vel||1); if(!inm.activo||inm.pose(xr,dt))simular(dt); dibujar();
   if(ms<400)muestras.push(ms); if(muestras.length>=80){const m=[...muestras].sort((x,y)=>x-y)[48];cps=Math.round(1000/m);muestras=[];if(inm.puesto)inm.ajustar(m);
     if(!manual&&!inm.activo&&calidad>0&&m>31&&reloj>5){calidad--;montar()} $('medida').textContent=`${cps} cuadros por segundo · ${inm.activo?'resolución '+Math.round(inm.escala*100)+'%':'calidad '+NOM[calidad]} · ${renderer.info.render.calls} trazos`} }
@@ -422,6 +423,7 @@ $('entrar').onclick=()=>{sonido.iniciar();$('portada').classList.add('fuera');$(
 // los botones de VR y AR solo aparecen donde el dispositivo los permite
 async function ofrecer(){ const d=await Inmersivo.disponibles(movil); $('bVR').hidden=!d.vr; $('bAR').hidden=!d.ar; if(d.vr||d.ar)nota('Use la cámara y el micrófono: el portal se abre al decir «sueño del pasillo». Esta página no graba ni guarda imagen ni voz.'); else $('nota').hidden=false;
   $('bVR').onclick=()=>pedir('vr'); $('bAR').onclick=()=>pedir(d.ar) }
+const gatillo=a=>movil&&!inm.visor?(a==='A'?'Toque la pantalla':'toque la pantalla'):a+'priete el gatillo'; // en un teléfono con visor de cartón no hay gatillo
 const nota=t=>{$('nota').textContent=t;$('nota').hidden=!t};
 async function pedir(tipo){ sonido.iniciar(); const b=$(tipo==='vr'?'bVR':'bAR'); voz.preparar();
   // el micrófono se pide antes de entrar; si el permiso tardó, el navegador exige un segundo toque
@@ -435,9 +437,9 @@ async function pedir(tipo){ sonido.iniciar(); const b=$(tipo==='vr'?'bVR':'bAR')
 async function conCamara(d){ try{await inm.entrar('camara');nota('Detalle técnico: '+d)}catch(e){$('aviso').textContent=e?.name==='NotAllowedError'?'Falta el permiso de cámara. Actívelo en los ajustes del navegador para esta página y vuelva a intentarlo.':'No se pudo abrir la cámara de este teléfono.';nota(`Detalle técnico: ${d} | ${e?.name} ${e?.message||''}`)} }
 /* ---------- la frase que abre el portal ---------- */
 const voz=new Voz({alOir:()=>{navigator.vibrate?.(60);$('oido').textContent='';inm.abrir()||luego2()},alEstado:(e,t)=>{ const o=$('oido'); o.dataset.e=e; if(inm.puesto||!inm.activo)return;
-  const pide=(inm.activo==='ar'?'Apunte al piso y diga:\n':'Diga:\n')+'«Sueño del pasillo»', sin=inm.conHud?'':'\no apriete el gatillo';
-  if(e==='negada'||e==='falla'){o.textContent=e==='negada'?'Sin permiso de micrófono':'La voz no está disponible en este aparato';decir(inm.conHud?'Toque «Abrir sin voz»':'Apriete el gatillo para abrir el portal',0);$('bReintenta').hidden=e!=='negada'}
-  else if(e==='prepara'){o.textContent='Preparando la voz…';decir(inm.conHud?'Preparando la voz…':'Preparando la voz…\no apriete el gatillo',0)}
+  const pide=(inm.activo==='ar'?'Apunte al piso y diga:\n':'Diga:\n')+'«Sueño del pasillo»', sin=inm.conHud?'':'\no '+gatillo('a');
+  if(e==='negada'||e==='falla'){o.textContent=e==='negada'?'Sin permiso de micrófono':'La voz no está disponible en este aparato';decir(inm.conHud?'Toque «Abrir sin voz»':gatillo('A')+' para abrir el portal',0);$('bReintenta').hidden=e!=='negada'}
+  else if(e==='prepara'){o.textContent='Preparando la voz…';decir(inm.conHud?'Preparando la voz…':'Preparando la voz…\no '+gatillo('a'),0)}
   else{ $('bReintenta').hidden=true; o.textContent=t?`Oí: «${t.slice(-60)}»`:'Escuchando…'; if(e==='escucha'||!t)decir(pide+sin,0) } }});
 const luego2=()=>setTimeout(()=>{if(inm.activo&&!inm.puesto&&!inm.abrir())luego2()},200); // dijo la frase antes de que apareciera el arco
 function esperarFrase(){ if(!inm.activo)return irA(1); voz.parar(); limpiar(); ir('portada'); G.uReveal.value=-4; inm.esperar(); $('fin').classList.remove('on'); $('andar').style.opacity=''; $('panel').hidden=true; $('hud').classList.add('colocando'); $('bReintenta').hidden=true; sonido.ambiente(0); sonido.escuchando(true); decir('Diga:\n«Sueño del pasillo»',0); voz.escuchar(sonido.c) }
