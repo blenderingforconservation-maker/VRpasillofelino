@@ -27,7 +27,7 @@ colorFinal.u={uInm:{value:0},uGrado:{value:new THREE.Vector4()}};
 
 export class Inmersivo{
   constructor({renderer,scene,cam,movil,avisos}){
-    Object.assign(this,{renderer,cam,movil,avisos,scene}); this.activo=null; this.puesto=false; this.ojo=V(); this.giroOjo=new THREE.Quaternion();
+    Object.assign(this,{renderer,cam,movil,avisos,scene,alto:0,visor:/OculusBrowser|Quest|Pico|VisionOS/i.test(navigator.userAgent)}); this.activo=null; this.puesto=false; this.ojo=V(); this.giroOjo=new THREE.Quaternion();
     this.rig=new THREE.Group(); scene.add(this.rig); this.rig.add(cam);
     this.palanca={ade:0,lat:0}; this.mandos=[]; this.ultima=null; this.t=0; this.snap=false; this.bot={};
     renderer.xr.enabled=true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(1);
@@ -44,17 +44,21 @@ export class Inmersivo{
   async entrar(tipo){ if(this.activo||this.pidiendo)return; this.pidiendo=true;
     try{
       if(tipo==='camara')await this.abrirCamara();
-      else{ const o={requiredFeatures:['local-floor'],optionalFeatures:['hand-tracking']};
+      else{ const o={optionalFeatures:tipo==='ar'&&!this.visor?['local-floor']:['local-floor','hand-tracking']};
         if(tipo==='ar'){o.optionalFeatures.push('hit-test','dom-overlay');o.domOverlay={root:$('hud')}}
         this.renderer.xr.setFramebufferScaleFactor(this.movil?.85:1);
-        const s=await navigator.xr.requestSession('immersive-'+tipo,o); this.sesion=s; await this.renderer.xr.setSession(s);
+        const s=await navigator.xr.requestSession('immersive-'+tipo,o); this.sesion=s;
+        // Chrome reciente anuncia capas de proyección que muchos teléfonos no completan: se usa siempre la capa clásica
+        const D=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(s),'renderState'); if(D?.get)try{Object.defineProperty(s,'renderState',{configurable:true,get(){const r=D.get.call(s);return{baseLayer:r.baseLayer,depthNear:r.depthNear,depthFar:r.depthFar,layers:undefined}}})}catch{}
+        const piso=await s.requestReferenceSpace('local-floor').then(()=>true,()=>false); this.alto=piso?0:1.5; this.renderer.xr.setReferenceSpaceType(piso?'local-floor':'local');
+        await this.renderer.xr.setSession(s);
         if(tipo==='ar'&&s.requestHitTestSource)s.requestReferenceSpace('viewer').then(v=>s.requestHitTestSource({space:v})).then(h=>this.sonda=h).catch(()=>{}) }
-      this.activo=tipo; this.puesto=false; this.t=0; this.escala=1; this.ultima=null; this.sostiene=null; this.rig.position.set(0,0,0); this.rig.rotation.set(0,0,0); colorFinal.u.uInm.value=1; this.renderer.setClearColor(0,tipo==='vr'?1:0); this.avisos.inicio(tipo);
-    }catch(e){ this.sesion?.end?.().catch(()=>{}); this.sesion=null; throw e }finally{this.pidiendo=false} }
+      this.activo=tipo; this.puesto=this.huboPose=false; if(tipo==='camara')this.alto=0; this.t=0; this.escala=1; this.ultima=null; this.sostiene=null; this.rig.position.set(0,0,0); this.rig.rotation.set(0,0,0); colorFinal.u.uInm.value=1; this.renderer.setClearColor(0,tipo==='vr'?1:0); this.avisos.inicio(tipo);
+    }catch(e){ this.video?.srcObject?.getTracks().forEach(t=>t.stop()); this.video?.remove(); this.video=null; const s=this.sesion; this.sesion=null; await s?.end?.().catch(()=>{}); throw e }finally{this.pidiendo=false} }
   // si el aparato no alcanza la fluidez necesaria, baja la resolución por pasos (ms: duración típica de un cuadro)
   ajustar(ms){ if(ms<(this.activo==='vr'?17:38)||this.escala<.56)return; this.escala*=.86; if(this.activo==='camara')this.avisos.escala() }
   salir(){ if(this.activo==='camara')this.terminar(); else this.sesion?.end() }
-  terminar(){ if(!this.activo)return; this.sonda=null; this.sesion=null; this.activo=null; this.puesto=false; this.texto(''); this.video?.srcObject?.getTracks().forEach(t=>t.stop()); this.vigilia?.release().catch(()=>{}); this.vigilia=null; this.video?.remove(); this.video=null;
+  terminar(){ if(!this.activo)return; this.sonda=null; this.sesion=null; this.activo=null; this.puesto=false; this.marca.visible=false; this.texto(''); this.video?.srcObject?.getTracks().forEach(t=>t.stop()); this.vigilia?.release().catch(()=>{}); this.vigilia=null; this.video?.remove(); this.video=null;
     removeEventListener('deviceorientation',this.oir); this.rig.position.set(0,0,0); this.rig.rotation.set(0,0,0); this.palanca.ade=this.palanca.lat=0; colorFinal.u.uInm.value=0; this.renderer.setClearColor(0,1); this.avisos.fin() }
   async abrirCamara(){ // iPhone pide los dos permisos, y el de los sensores tiene que ir primero
     navigator.wakeLock?.request('screen').then(w=>{if(this.activo==='camara'||this.pidiendo)this.vigilia=w;else w.release()}).catch(()=>{}); // que la pantalla no se apague mientras se mira alrededor
@@ -72,7 +76,7 @@ export class Inmersivo{
     c.addEventListener('connected',e=>{m.fuente=e.data;raya.visible=e.data.targetRayMode==='tracked-pointer'});
     c.addEventListener('disconnected',()=>{m.fuente=null;raya.visible=false;if(this.sostiene===m)this.sostiene=null;if(this.ultima===m)this.ultima=null});
     c.addEventListener('selectstart',e=>{m.fuente=e.data||m.fuente;this.sostiene=m;this.desde=this.t}); c.addEventListener('selectend',()=>{if(this.sostiene===m)this.sostiene=null});
-    c.addEventListener('select',()=>{ if(!this.activo)return; if(!this.puesto){if(this.activo==='ar'&&this.marca.visible)this.fijar();return} if(this.t-this.desde>.45)return;
+    c.addEventListener('select',()=>{ if(!this.activo)return; if(!this.puesto){if(!this.conHud)this.abrir();return} if(this.t-this.desde>.45)return;
       this.ultima=m; const q=new THREE.Quaternion().setFromRotationMatrix(c.matrixWorld); this.avisos.toque(new THREE.Ray(V().setFromMatrixPosition(c.matrixWorld),V(0,0,-1).applyQuaternion(q)),m.fuente?.targetRayMode==='screen') }) }
   // punto donde flota el objeto cuando se lleva en la mano; null si no hay control ni mano
   mano(v){ const vale=m=>m?.fuente&&m.fuente.targetRayMode==='tracked-pointer', m=vale(this.ultima)?this.ultima:this.mandos.find(vale); return m?v.set(0,.17,-.16).applyMatrix4(m.c.matrixWorld):null }
@@ -90,26 +94,31 @@ export class Inmersivo{
   get yaw(){return rumbo(this.giroOjo)}
   girar(a){ const o=this.ojo.clone(); this.rig.rotation.y+=a; this.sincronizar(); this.rig.position.x+=o.x-this.ojo.x; this.rig.position.z+=o.z-this.ojo.z; this.sincronizar() }
   mover(x,z){ this.rig.position.x+=x; this.rig.position.z+=z; this.sincronizar() }
-  colocar(x,z,yaw){ this.rig.position.y=PISO; this.sincronizar(); this.girar(yaw-this.yaw); this.mover(x-this.ojo.x,z-this.ojo.z) }
+  colocar(x,z,yaw){ this.rig.position.y=PISO+this.alto; this.sincronizar(); this.girar(yaw-this.yaw); this.mover(x-this.ojo.x,z-this.ojo.z) }
   // lee la cabeza en cada cuadro; devuelve true cuando la historia puede correr
   pose(cuadro,dt){ this.t+=dt; const c=this.cam;
     if(this.activo==='camara'){ c.position.set(0,OJOS,0); if(this.sensor)c.quaternion.slerp(this.sensor,1-Math.exp(-dt*22)); else c.quaternion.setFromEuler(new THREE.Euler(this.inclina,0,0)); this.sincronizar();
-      if(!this.puesto&&(this.sensor||this.t>1)){if(this.sensor)c.quaternion.copy(this.sensor);this.sincronizar();this.comenzar()} }
+      if(!this.puesto){if(this.sensor&&!this.huboPose){this.huboPose=true;c.quaternion.copy(this.sensor);this.sincronizar()}this.adelante()} }
     else{ const e=this.renderer.xr.getReferenceSpace(), p=cuadro&&e&&cuadro.getViewerPose(e); if(!p){this.sincronizar();return this.puesto}
       if(this.escala<1)for(const v of p.views)v.requestViewportScale?.(this.escala);
-      c.position.copy(p.transform.position); c.quaternion.copy(p.transform.orientation); this.sincronizar(); this.leerMandos();
-      if(!this.puesto){ if(this.activo==='vr')this.comenzar(); else this.buscarPiso(cuadro,e) } }
+      c.position.copy(p.transform.position); c.quaternion.copy(p.transform.orientation); this.huboPose=true; this.sincronizar(); this.leerMandos();
+      if(!this.puesto){ if(this.activo==='vr')this.adelante(); else this.buscarPiso(cuadro,e) } }
     this.moverLetrero(dt); return this.puesto }
+  // VR y cámara: el contorno del arco espera frente al visitante hasta que diga la frase
+  adelante(){ const d=this.activo==='camara'&&innerWidth<innerHeight?3.8:2.6,y=this.yaw,o=this.ojo,p=V(o.x-Math.sin(y)*d,-this.alto,o.z-Math.cos(y)*d); this.situar(p) }
+  situar(p){ const m=this.marca,h=this.ojo; if(m.visible)m.position.lerp(p,.2);else m.position.copy(p); m.rotation.y=Math.atan2(h.x-m.position.x,h.z-m.position.z); m.visible=true; this.brillo.opacity=.6+.35*Math.sin(this.t*2.6); this.previa.add(this.cartel) }
+  abrir(){ if(!this.activo||this.puesto||!this.marca.visible)return false; if(this.activo==='ar')this.fijar(); else{this.marca.visible=false;this.comenzar()} return true }
+  esperar(){ this.puesto=false; this.marca.visible=false; this.rig.position.set(0,0,0); this.rig.rotation.set(0,0,0) }
   comenzar(){ this.puesto=true; this.scene.add(this.cartel); this.avisos.listo() }
 
   /* ---------- AR: dónde se abre el portal ---------- */
   buscarPiso(cuadro,esp){ const h=this.ojo, f=V(0,0,-1).applyQuaternion(this.giroOjo); let p=null;
-    if(this.sonda)for(const r of cuadro.getHitTestResults(this.sonda)){const q=r.getPose(esp);if(!q)continue;const m=q.transform.matrix;if(m[5]>.8&&m[13]<h.y-.7){p=V(m[12],m[13],m[14]);break}}
-    if(!p){ const y=Math.min(0,h.y-.9), t=f.y<-.15?Math.min((h.y-y)/-f.y,8):0; p=t?h.clone().addScaledVector(f,t):h.clone().addScaledVector(V(-Math.sin(this.yaw),0,-Math.cos(this.yaw)),2.4); p.y=y }
+    if(this.sonda)for(const r of cuadro.getHitTestResults(this.sonda)){const q=r.getPose(esp);if(!q)continue;const m=q.transform.matrix;if(m[5]>.8&&m[13]<h.y-.7&&m[13]>h.y-2.3){p=V(m[12],m[13],m[14]);break}}
+    if(!p){ const y=this.alto?h.y-1.45:Math.min(0,h.y-.9), t=f.y<-.15?Math.min((h.y-y)/-f.y,8):0; p=t?h.clone().addScaledVector(f,t):h.clone().addScaledVector(V(-Math.sin(this.yaw),0,-Math.cos(this.yaw)),2.4); p.y=y }
     const d=V(p.x-h.x,0,p.z-h.z), l=d.length(); if(l<1.2){d.copy(l>.05?d.divideScalar(l):V(-Math.sin(this.yaw),0,-Math.cos(this.yaw)));p.x=h.x+d.x*1.2;p.z=h.z+d.z*1.2}
-    if(this.marca.visible)this.marca.position.lerp(p,.35);else this.marca.position.copy(p); this.marca.rotation.y=Math.atan2(h.x-p.x,h.z-p.z); this.marca.visible=true; this.previa.add(this.cartel) }
+    this.situar(p) }
   fijar(){ const p=this.marca.position.clone(), a=-this.marca.rotation.y; this.marca.visible=false; this.rig.rotation.y=a; p.applyAxisAngle(ARRIBA,a); this.rig.position.set(-p.x,PISO-p.y,-p.z); this.sincronizar(); this.yaEnPiso=true; this.comenzar() }
-  guiaPiso(){ const g=this.marca=new THREE.Group(), m=new THREE.MeshBasicMaterial({color:0xe9c477,transparent:true,opacity:.85,side:THREE.DoubleSide});
+  guiaPiso(){ const g=this.marca=new THREE.Group(), m=this.brillo=new THREE.MeshBasicMaterial({color:0xe9c477,transparent:true,opacity:.85,side:THREE.DoubleSide});
     g.add(new THREE.Mesh(new THREE.RingGeometry(.30,.33,48).rotateX(-Math.PI/2),m),new THREE.Mesh(new THREE.RingGeometry(.10,.115,32).rotateX(-Math.PI/2),m),new THREE.Mesh(new THREE.TubeGeometry(arco(ANCHO),90,.014,6),m)); g.visible=false; this.previa.add(g) }
   // el arco dorado y la "pared" invisible que oculta el pasillo a quien lo mira desde fuera
   puerta(materialOro){ const g=new THREE.Group(), s=new THREE.Shape([[-40,-30],[40,-30],[40,40],[-40,40]].map(p=>new THREE.Vector2(...p)));

@@ -28,12 +28,15 @@ button:focus-visible{outline:2px solid var(--oro);outline-offset:3px}
 #entrar{align-self:flex-start;margin-top:28px;min-height:54px;padding:0 30px;font-size:17px;font-weight:600;background:var(--oro);color:#1b1407;border:0}
 #entradas{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}#entradas #entrar{margin-top:0}#entradas button{min-height:54px;padding:0 26px;font-size:17px;border-color:var(--oro)}
 #portada #nota{font-size:14px;margin-top:16px}
-#bSalir{display:none}.inm #bSalir{display:block}.inm #bPan{display:none}.colocando #andar,.colocando #bMom,.colocando #rumbo{display:none!important}
+#bSalir{display:none}.inm #bSalir{display:block}.inm #bPan{display:none}
+#abre{display:none;position:absolute;left:var(--l);right:var(--r);bottom:var(--b);flex-direction:column;align-items:center;gap:10px}.colocando #abre{display:flex}
+#oido{min-height:1.4em;font-size:16px;text-align:center;text-shadow:0 0 6px #041012,0 0 12px #041012}#oido[data-e=escucha]::before,#oido[data-e=oido]::before{content:'';display:inline-block;width:10px;height:10px;margin-right:9px;border-radius:50%;background:var(--oro);animation:late 1.2s ease-in-out infinite}
+#entradas .otra{background:var(--oro);color:#1b1407}.colocando #andar,.colocando #bMom,.colocando #rumbo{display:none!important}
 #hud{position:fixed;inset:0;z-index:3;pointer-events:none;opacity:0;transition:opacity 1.2s}#hud.on{opacity:1}#hud button{pointer-events:auto}
 #hud:not(.on) button{pointer-events:none}
 #arriba{position:absolute;top:var(--t);right:var(--r);display:flex;gap:8px}
 #arriba button{padding:0 15px;font-size:14px;min-height:44px}
-#linea{position:absolute;left:0;right:0;top:calc(var(--t) + 62px);padding:0 28px;text-align:center;font-size:clamp(23px,6vw,32px);line-height:1.15;text-shadow:0 1px 18px #041012,0 0 4px #041012;opacity:0;transition:opacity .9s;text-wrap:balance}#linea.on{opacity:1}
+#linea{white-space:pre-line;position:absolute;left:0;right:0;top:calc(var(--t) + 62px);padding:0 28px;text-align:center;font-size:clamp(23px,6vw,32px);line-height:1.15;text-shadow:0 1px 18px #041012,0 0 4px #041012;opacity:0;transition:opacity .9s;text-wrap:balance}#linea.on{opacity:1}
 #andar{position:absolute;left:var(--l);right:var(--r);bottom:var(--b);display:flex;justify-content:center;gap:10px}
 #andar button{flex:1;max-width:190px;min-height:58px;font-size:16px}
 #tomar{position:absolute;left:50%;bottom:calc(var(--b) + 78px);transform:translateX(-50%);background:var(--oro)!important;color:#1b1407;border:0;min-height:52px;padding:0 26px;font-weight:600;white-space:nowrap}
@@ -62,6 +65,7 @@ button:focus-visible{outline:2px solid var(--oro);outline-offset:3px}
   <svg id="rumbo" viewBox="0 0 46 46" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 9l14 14-14 14"/></svg>
   <button id="tomar" hidden>Tomar el objeto</button>
   <div id="fin"><h2>Portales de Leonora</h2><button id="otra">Volver a soñar</button></div>
+  <div id="abre"><p id="oido" role="status"></p><button id="bReintenta" hidden>Activar micrófono</button><button id="bAbrir">Abrir sin voz</button></div>
   <div id="andar"><button id="bAtr">Atrás</button><button id="bAde">Avanzar</button></div>
   <div id="panel" hidden><h2>Ir a un momento</h2>
     <button data-m="1">Umbral</button><button data-m="2">El pasillo observa</button><button data-m="3">El objeto</button><button data-m="4">El despertar</button><button data-m="5">El portal</button>

@@ -10,6 +10,7 @@ import {crearHiedra} from './hiedra.js';
 import {crearJardin} from './jardin.js';
 import {Sonido} from './sonido.js';
 import {Inmersivo,colorFinal} from './inmersivo.js';
+import {Voz,esIOS} from './voz.js';
 
 const $=i=>document.getElementById(i), V=(x,y,z)=>new THREE.Vector3(x,y,z), clamp=THREE.MathUtils.clamp, lerp=THREE.MathUtils.lerp;
 const suave=x=>x*x*(3-2*x), quieto=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -36,7 +37,7 @@ renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();$
 const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(70,1,.08,900);
 const pasillo=new THREE.Group(); scene.add(pasillo);
 const ojo=V(0,1.65,.6), ojoQ=new THREE.Quaternion(); // dónde está y hacia dónde ve el visitante, en cualquier modo
-const inm=new Inmersivo({renderer,scene,cam,movil,avisos:{inicio:alEntrar,listo:()=>{$('hud').classList.remove('colocando');umbral()},toque:alTocar,siguiente:()=>irA(momento%5+1),fin:alSalir,escala:()=>montar()}}); let puerta;
+const inm=new Inmersivo({renderer,scene,cam,movil,avisos:{inicio:alEntrar,listo:()=>{voz.parar();sonido.escuchando(false);$('oido').textContent='';$('hud').classList.remove('colocando');umbral()},toque:alTocar,siguiente:()=>irA(momento%5+1),fin:alSalir,escala:()=>montar()}}); let puerta;
 
 /* ---------- materiales encantados ---------- */
 const VERT_PARS='varying vec3 vW;uniform float uT,uAlien,uWake,uPuerta;uniform vec3 uChest;\n';
@@ -321,7 +322,7 @@ const ray=new THREE.Raycaster(), esf=new THREE.Sphere(V(0,0,0),.85);
 function tocar(x,y){ if(estado!=='busca')return; ray.setFromCamera(new THREE.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam); if(apunta(ray.ray))tomar() }
 const apunta=r=>{esf.center.copy(giro.position);return r.intersectsSphere(esf)&&yo.p.distanceTo(giro.position)<14};
 // gatillo, pellizco o toque en pantalla dentro de VR y AR
-function alTocar(rayo,pantalla){ if(estado==='busca'){if(apunta(rayo)||!pantalla&&yo.p.distanceTo(giro.position)<4.6)tomar()}else if(terminado&&!pantalla)irA(1) }
+function alTocar(rayo,pantalla){ if(estado==='busca'){if(apunta(rayo)||!pantalla&&yo.p.distanceTo(giro.position)<4.6)tomar()}else if(terminado&&!pantalla)esperarFrase() }
 const mapa={ArrowUp:'w',w:'w',W:'w',ArrowDown:'s',s:'s',S:'s',a:'a',A:'a',ArrowLeft:'a',d:'d',D:'d',ArrowRight:'d'};
 addEventListener('keydown',e=>{if(mapa[e.key]){tecla[mapa[e.key]]=1;e.preventDefault()}if((e.key==='e'||e.key==='E')&&!$('tomar').hidden)tomar()});
 addEventListener('keyup',e=>{if(mapa[e.key])tecla[mapa[e.key]]=0});addEventListener('blur',()=>{for(const k in tecla)tecla[k]=0});
@@ -358,7 +359,7 @@ function abrir(){ir('abre');lago.visible=true;sonido.ambiente(4);sonido.piedra(9
 function reja(){ir('portal');velo.visible=false;sonido.reja();a(G.uPuerta,'value',1,6,.6);a(hojaI.rotation,'y',1.75,6.5,.4);a(hojaD.rotation,'y',-1.75,6.5,.7);
   if(guia||tEstado<1){guia={fija:false,p:V(1.5,1.65,-29.5),yaw:0.04,pitch:.10,k:.62};}
   a(G.uMoon.value,'y',.30,10);luego(6,()=>decir('La reja se abrió. Crúcela',7))}
-function cruzar(){ir('jardin');G.uDentro.value=1;sonido.ambiente(5);sonido.acorde();a(F().uCalido,'value',1,3);a(F().uFlash,'value',.35,.12);a(F().uFlash,'value',0,2.4,.13);decir('');luego(16,()=>{terminado=true;if(inm.activo&&!inm.conHud)decir('Portales de Leonora\nToque el gatillo para volver a soñar',0);$('fin').classList.add('on');$('andar').style.opacity=.55})}
+function cruzar(){ir('jardin');G.uDentro.value=1;sonido.ambiente(5);sonido.acorde();a(F().uCalido,'value',1,3);a(F().uFlash,'value',.35,.12);a(F().uFlash,'value',0,2.4,.13);decir('');luego(16,()=>{terminado=true;if(inm.activo&&!inm.conHud)decir('Portales de Leonora\nApriete el gatillo para volver a soñar',0);$('fin').classList.add('on');$('andar').style.opacity=.55})}
 function irA(n){sonido.iniciar();umbral();$('andar').style.opacity='';momento=n;if(n===1)return;tw.clear();citas=[];sonido.callar();F().uNegro.value=.9;a(F().uNegro,'value',0,1.2);G.uReveal.value=62;
   if(n===2){poner(.3,-13);G.uFar.value=-13}
   if(n===3){poner(.4,-29.6,-.12);G.uFar.value=-30;ir('busca');conFrase=true;sonido.ambiente(1)}
@@ -419,15 +420,37 @@ function cuadro(ahora,xr){ const ms=ahora-ant;ant=ahora; if(document.hidden&&!in
 /* ---------- arranque ---------- */
 $('entrar').onclick=()=>{sonido.iniciar();$('portada').classList.add('fuera');$('hud').classList.add('on');umbral()};
 // los botones de VR y AR solo aparecen donde el dispositivo los permite
-async function ofrecer(){ const d=await Inmersivo.disponibles(movil); $('bVR').hidden=!d.vr; $('bAR').hidden=!d.ar; $('nota').hidden=d.vr||!!d.ar;
+async function ofrecer(){ const d=await Inmersivo.disponibles(movil); $('bVR').hidden=!d.vr; $('bAR').hidden=!d.ar; if(d.vr||d.ar)nota('Use la cámara y el micrófono: el portal se abre al decir «sueño del pasillo». Esta página no graba ni guarda imagen ni voz.'); else $('nota').hidden=false;
   $('bVR').onclick=()=>pedir('vr'); $('bAR').onclick=()=>pedir(d.ar) }
-async function pedir(tipo){ sonido.iniciar(); try{await inm.entrar(tipo)}catch(e){console.warn(e);$('aviso').textContent=e?.name==='NotAllowedError'?'Hace falta el permiso para abrir este modo. Vuelva a intentarlo y acepte.':'Este dispositivo no pudo abrir ese modo. Puede entrar sin él.'} }
-function alEntrar(tipo){ G.uAR.value=tipo==='vr'?0:1; document.body.classList.toggle('conCamara',tipo==='camara'); $('portada').classList.add('fuera'); $('hud').classList.add('on','inm'); $('hud').classList.toggle('colocando',tipo==='ar'); $('panel').hidden=true; ant=performance.now(); muestras=[]; if(tipo==='camara')montar();
-  if(tipo==='ar')decir('Mire hacia el piso y toque para abrir el portal',0) }
-function alSalir(){ G.uAR.value=0; muestras=[]; document.body.classList.remove('conCamara'); $('hud').classList.remove('on','inm','colocando'); $('portada').classList.remove('fuera'); limpiar(); sonido.ambiente(0); ir('portada'); poner(0,.6); G.uReveal.value=-4; F().uNegro.value=0; montar(); setTimeout(()=>{if(!inm.activo)montar()},300) }
+const nota=t=>{$('nota').textContent=t;$('nota').hidden=!t};
+async function pedir(tipo){ sonido.iniciar(); const b=$(tipo==='vr'?'bVR':'bAR'); voz.preparar();
+  // el micrófono se pide antes de entrar; si el permiso tardó, el navegador exige un segundo toque
+  if(!esIOS&&!await voz.permiso()){b.textContent='Listo: toque otra vez';b.classList.add('otra');return}
+  b.classList.remove('otra'); b.textContent=tipo==='vr'?'Entrar en VR':'Abrir en AR'; nota('');
+  try{await inm.entrar(tipo)}
+  catch(e){ console.warn(e); const d=`${tipo}: ${e?.name||''} ${e?.message||e}`.slice(0,140);
+    if(tipo==='ar'&&movil&&!inm.visor)return conCamara(d);
+    $('aviso').textContent=e?.name==='NotAllowedError'?'Falta el permiso de cámara. Actívelo en los ajustes del navegador para esta página y vuelva a intentarlo.':'Este dispositivo no pudo abrir ese modo. Puede entrar sin él.'; nota('Detalle técnico: '+d) } }
+// si la realidad aumentada completa no abre en un teléfono, sigue con la cámara de fondo
+async function conCamara(d){ try{await inm.entrar('camara');nota('Detalle técnico: '+d)}catch(e){$('aviso').textContent=e?.name==='NotAllowedError'?'Falta el permiso de cámara. Actívelo en los ajustes del navegador para esta página y vuelva a intentarlo.':'No se pudo abrir la cámara de este teléfono.';nota(`Detalle técnico: ${d} | ${e?.name} ${e?.message||''}`)} }
+/* ---------- la frase que abre el portal ---------- */
+const voz=new Voz({alOir:()=>{navigator.vibrate?.(60);$('oido').textContent='';inm.abrir()||luego2()},alEstado:(e,t)=>{ const o=$('oido'); o.dataset.e=e; if(inm.puesto||!inm.activo)return;
+  const pide=(inm.activo==='ar'?'Apunte al piso y diga:\n':'Diga:\n')+'«Sueño del pasillo»', sin=inm.conHud?'':'\no apriete el gatillo';
+  if(e==='negada'||e==='falla'){o.textContent=e==='negada'?'Sin permiso de micrófono':'La voz no está disponible en este aparato';decir(inm.conHud?'Toque «Abrir sin voz»':'Apriete el gatillo para abrir el portal',0);$('bReintenta').hidden=e!=='negada'}
+  else if(e==='prepara'){o.textContent='Preparando la voz…';decir(inm.conHud?'Preparando la voz…':'Preparando la voz…\no apriete el gatillo',0)}
+  else{ $('bReintenta').hidden=true; o.textContent=t?`Oí: «${t.slice(-60)}»`:'Escuchando…'; if(e==='escucha'||!t)decir(pide+sin,0) } }});
+const luego2=()=>setTimeout(()=>{if(inm.activo&&!inm.puesto&&!inm.abrir())luego2()},200); // dijo la frase antes de que apareciera el arco
+function esperarFrase(){ if(!inm.activo)return irA(1); voz.parar(); limpiar(); ir('portada'); G.uReveal.value=-4; inm.esperar(); $('fin').classList.remove('on'); $('andar').style.opacity=''; $('panel').hidden=true; $('hud').classList.add('colocando'); $('bReintenta').hidden=true; sonido.ambiente(0); sonido.escuchando(true); decir('Diga:\n«Sueño del pasillo»',0); voz.escuchar(sonido.c) }
+$('bAbrir').onclick=()=>{inm.abrir()||luego2()}; $('bReintenta').onclick=()=>{voz.negada=false;voz.parar();sonido.escuchando(true);voz.escuchar(sonido.c)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!inm.sesion)voz.parar();else if(!document.hidden&&inm.activo&&!inm.puesto&&!voz.activa&&!voz.negada)voz.escuchar(sonido.c)});
+function alEntrar(tipo){ G.uAR.value=tipo==='vr'?0:1; document.body.classList.toggle('conCamara',tipo==='camara'); $('portada').classList.add('fuera'); $('hud').classList.add('on','inm'); ant=performance.now(); muestras=[]; if(tipo==='camara')montar(); esperarFrase();
+  // si la sesión abrió pero el teléfono no entrega imagen ni posición, no se deja al visitante en negro
+  clearTimeout(alEntrar.t); if(tipo==='ar'){ alEntrar.t=setTimeout(()=>{ if(inm.activo!=='ar'||inm.huboPose)return; decir('Mueva el teléfono despacio para reconocer el lugar',0);
+    alEntrar.t=setTimeout(()=>{if(inm.activo!=='ar'||inm.huboPose||inm.visor)return; const s=inm.sesion; s?.addEventListener('end',()=>setTimeout(()=>conCamara('ar: sin posición tras 12 s'),200)); inm.salir()},7000) },5000) } }
+function alSalir(){ clearTimeout(alEntrar.t); voz.parar(); sonido.escuchando(false); $('oido').textContent=''; G.uAR.value=0; muestras=[]; document.body.classList.remove('conCamara'); $('hud').classList.remove('on','inm','colocando'); $('portada').classList.remove('fuera'); limpiar(); sonido.ambiente(0); ir('portada'); poner(0,.6); G.uReveal.value=-4; F().uNegro.value=0; montar(); setTimeout(()=>{if(!inm.activo)montar()},300) }
 $('bSalir').onclick=()=>inm.salir();
 $('hud').querySelectorAll('button,#panel').forEach(b=>b.addEventListener('beforexrselect',e=>e.preventDefault())); // un botón no cuenta también como toque en el lugar
-$('otra').onclick=()=>irA(1); $('tomar').onclick=tomar;
+$('otra').onclick=()=>inm.activo?esperarFrase():irA(1); $('tomar').onclick=tomar;
 $('bSon').onclick=e=>{const s=sonido.alternar();e.currentTarget.textContent=s?'Sonido':'Sin sonido';e.currentTarget.setAttribute('aria-pressed',s)};
 if(document.fullscreenEnabled&&movil){$('bPan').hidden=false;$('bPan').textContent='Ampliar';$('bPan').onclick=()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{$('bPan').hidden=true})}}
 $('bMom').onclick=e=>{const p=$('panel');p.hidden=!p.hidden;e.currentTarget.setAttribute('aria-expanded',!p.hidden)};
@@ -437,4 +460,4 @@ montar();
 cargar().then(()=>{limpiar();G.uReveal.value=62;poner(0,.6);renderer.shadowMap.needsUpdate=true;velo.visible=false;jardin.grupo.visible=true;lago.visible=true;simular(.016);dibujar();velo.visible=true;limpiar();G.uReveal.value=-4;
   $('carga').firstChild.style.width='100%';$('entrar').hidden=false;$('carga').hidden=true;self.__listo=true;ant=performance.now();renderer.setAnimationLoop(cuadro);ofrecer()})
  .catch(e=>{console.error(e);$('aviso').textContent='No se pudo cargar la experiencia. Revise su conexión y recargue la página.'});
-if(self.__prueba)self.__s={inm,pedir,ojo,G,yo,irA,poner,tomar,simular,dibujar,estado:()=>estado,cam,get hojas(){return [hiedra.userData.hojas,hiedra.children[1].geometry.index.count/3]},info:()=>renderer.info.render,set guia(v){guia=v}};
+if(self.__prueba)self.__s={voz,inm,pedir,ojo,G,yo,irA,poner,tomar,simular,dibujar,estado:()=>estado,cam,get hojas(){return [hiedra.userData.hojas,hiedra.children[1].geometry.index.count/3]},info:()=>renderer.info.render,set guia(v){guia=v}};
